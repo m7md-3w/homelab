@@ -1,0 +1,19 @@
+# Shared by every managed machine.
+
+# Your LAN subnet. Used by firewall rules written as `from: lan`.
+lan_cidr: 192.168.8.0/24
+
+# Always use the distro's own Python. Auto-discovery picks the newest one it finds
+# (e.g. a side-installed 3.14), which can't load Ubuntu's apt-installed libraries.
+ansible_python_interpreter: /usr/bin/python3
+
+# The user Ansible connects as. Created by playbooks/bootstrap.yml.
+admin_user: ansible
+admin_ssh_pubkey: "{{ lookup('file', '~/.ssh/homelab_ansible.pub') }}"
+
+# Leave undefined to not manage the timezone, e.g. "Asia/Riyadh".
+# base_timezone: Etc/UTC
+
+# SSH hardening (no passwords, no root login). Keep false until you've confirmed
+# `ssh ansible@server` works with your key. See README → Step 4.
+base_ssh_harden: false

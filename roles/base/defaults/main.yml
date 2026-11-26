@@ -1,0 +1,12 @@
+base_packages:
+  - curl
+  - git
+  - htop
+  - jq
+  - ca-certificates
+  - unattended-upgrades
+
+# Security updates install themselves nightly. Reboots are NOT automatic.
+base_unattended_upgrades: true
+
+base_ssh_harden: false

@@ -1,0 +1,28 @@
+# The whole homelab. Safe to run any time; it only changes what has drifted.
+#   preview:  ansible-playbook playbooks/site.yml --check --diff
+#   apply:    ansible-playbook playbooks/site.yml
+#   one part: ansible-playbook playbooks/site.yml --tags firewall
+- name: Base system
+  hosts: servers
+  roles:
+    - { role: base, tags: [base] }
+
+- name: Firewall
+  hosts: servers
+  roles:
+    - { role: firewall, tags: [firewall] }
+
+- name: Docker Engine
+  hosts: docker_hosts
+  roles:
+    - { role: docker, tags: [docker] }
+
+- name: Cloudflare tunnel
+  hosts: edge
+  roles:
+    - { role: cloudflared, tags: [cloudflared] }
+
+- name: Tailscale
+  hosts: tailnet
+  roles:
+    - { role: tailscale, tags: [tailscale] }

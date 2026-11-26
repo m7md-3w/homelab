@@ -1,0 +1,15 @@
+# OBSERVE-ONLY for now: your tunnel already works, so this role only makes sure the
+# service stays installed, enabled and running. It does not touch its config or token.
+# Taking over the config (ingress rules as code) is a later step.
+
+- name: Check cloudflared is installed
+  ansible.builtin.command: cloudflared --version
+  register: cloudflared_present
+  changed_when: false
+  check_mode: false
+
+- name: Keep cloudflared running and enabled at boot
+  ansible.builtin.systemd_service:
+    name: cloudflared
+    state: started
+    enabled: true

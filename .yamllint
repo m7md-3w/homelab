@@ -1,0 +1,16 @@
+extends: default
+rules:
+  commas:
+    max-spaces-after: -1   # allow column-aligned rule tables in host_vars
+  braces:
+    max-spaces-inside: -1
+  line-length: disable
+  comments-indentation: false
+  document-start: disable
+  truthy:
+    allowed-values: ["true", "false"]
+  comments:
+    min-spaces-from-content: 1
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true

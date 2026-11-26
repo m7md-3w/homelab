@@ -1,0 +1,90 @@
+# Facts about this one machine. This file is the documentation of what's open.
+#
+# Rule fields:
+#   port     "25565", a range "27015:27030", or a list "137,138"   (or use `app` instead)
+#   app      a ufw app profile, e.g. Samba (`ufw app list`)          (instead of port/proto)
+#   proto    tcp | udp | any        (default: any = tcp+udp, like a bare `ufw allow 80`)
+#   from     lan | any | <IP/CIDR>  (default: any = public)
+#   iface    e.g. tailscale0        (optional, restrict to an interface)
+#   rule     allow | limit | deny   (default: allow; `limit` = rate-limit, good for SSH)
+#   comment  required and unique. Why this hole exists.
+#
+# "Docker:" = published by Docker. Docker bypasses ufw, so these rules are documentation only:
+#      the port is reachable with or without them.
+
+firewall_rules:
+  # --- Access ---
+  - { port: 22,   proto: tcp, from: lan, rule: limit, comment: "SSH from LAN" }
+  - { port: 3389, from: lan,                       comment: "xrdp remote desktop (LAN)" }
+
+  # --- Web (nginx) ---
+  - { port: 80,                                    comment: "nginx HTTP" }
+  - { port: 443,                                   comment: "nginx HTTPS" }
+
+  # --- nginx stream proxies (TODO: name what each one forwards to) ---
+  - { port: 23,                                    comment: "nginx stream :23" }
+  - { port: 24,                                    comment: "nginx stream :24" }
+  - { port: 25,                                    comment: "nginx stream :25" }
+  - { port: 2022,                                  comment: "nginx stream :2022 (SFTP?)" }
+  - { port: 8888,                                  comment: "nginx stream :8888" }
+  - { port: 25001, proto: tcp,                     comment: "nginx stream :25001" }
+  - { port: 9987,  proto: udp,                     comment: "TeamSpeak 3 voice (nginx stream)" }
+
+  # --- Game streaming (Sunshine/Moonlight via nginx stream) ---
+  - { port: 47984,                                 comment: "Sunshine HTTPS" }
+  - { port: 47989,                                 comment: "Sunshine HTTP" }
+  - { port: 48010,                                 comment: "Sunshine RTSP" }
+  - { port: 47998,                                 comment: "Sunshine video" }
+  - { port: 47999,                                 comment: "Sunshine control" }
+  - { port: 48000,                                 comment: "Sunshine audio" }
+
+  # --- Home & files ---
+  - { port: 8123, from: lan,                       comment: "Home Assistant (LAN)" }
+  - { app: Samba, from: lan,                       comment: "Samba file sharing (LAN)" }
+
+  # --- Database ---
+  - { port: 3306, proto: tcp, from: lan,           comment: "MariaDB (LAN)" }
+  # Containers reaching MariaDB on the host come from Docker bridges (172.17-172.25 on this box).
+  # Drop this rule if no container uses the host's MariaDB.
+  - { port: 3306, proto: tcp, from: 172.16.0.0/12, comment: "MariaDB from Docker networks" }
+
+  # --- Docker-published (documentation only) ---
+  - { port: 53,                                    comment: "Docker: DNS" }
+  - { port: 8080,                                  comment: "Docker: :8080" }
+  - { port: 8443,                                  comment: "Docker: :8443" }
+  - { port: 8010,                                  comment: "Docker: :8010" }
+  - { port: 8096,                                  comment: "Docker: Jellyfin HTTP" }
+  - { port: 8920,                                  comment: "Docker: Jellyfin HTTPS" }
+  - { port: 9443,                                  comment: "Docker: Portainer" }
+
+# Old live rules to delete, written exactly as they exist today.
+firewall_rules_removed:
+  # Replaced by LAN-only versions above (these were open to any IPv4 AND IPv6 source)
+  - { port: 22 }
+  - { port: 3389 }
+  - { port: 8123 }
+  - { port: 3306 }
+  - { port: 3306, from: 192.168.8.101 }
+  - { app: Samba }
+  - { port: 139 }
+  - { port: 445 }
+
+  # Nothing listening (2026-11-27). Game servers: move a line back up to firewall_rules to reopen.
+  - { port: 25565 }             # Minecraft Java
+  - { port: 19132 }             # Minecraft Bedrock
+  - { port: 19133, proto: udp } # Minecraft Bedrock (v6)
+  - { port: 7777,  proto: udp }
+  - { port: 7778,  proto: udp }
+  - { port: 27015, proto: udp }
+  - { port: 10011 }             # TeamSpeak query
+  - { port: 30033 }             # TeamSpeak file transfer
+  - { port: 8006 }
+  - { port: 9000 }
+  - { port: 81 }
+  - { port: 8081 }
+  - { port: 8000 }
+  - { port: 4822 }
+  - { port: 5423 }
+  - { port: 51212 }
+  - { port: 11103 }             # container is bound to 127.0.0.1 anyway
+  - { port: 48010, proto: udp } # covered by the 48010 tcp+udp rule

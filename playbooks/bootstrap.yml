@@ -1,0 +1,31 @@
+# Run ONCE per new machine, as your existing login user:
+#   ansible-playbook playbooks/bootstrap.yml -u <your-current-user> -K
+# (add -k if you log in with a password instead of a key; needs `sshpass`)
+#
+# Creates the `ansible` user with your SSH key and passwordless sudo.
+# After this, every other playbook connects as `ansible` with no prompts.
+- name: Bootstrap admin user
+  hosts: all
+  become: true
+  tasks:
+    - name: Create admin user
+      ansible.builtin.user:
+        name: "{{ admin_user }}"
+        shell: /bin/bash
+        create_home: true
+        state: present
+
+    - name: Authorize SSH key
+      ansible.posix.authorized_key:
+        user: "{{ admin_user }}"
+        key: "{{ admin_ssh_pubkey }}"
+        state: present
+
+    - name: Passwordless sudo
+      ansible.builtin.copy:
+        dest: "/etc/sudoers.d/90-{{ admin_user }}"
+        content: "{{ admin_user }} ALL=(ALL) NOPASSWD:ALL\n"
+        owner: root
+        group: root
+        mode: "0440"
+        validate: visudo -cf %s

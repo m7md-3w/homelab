@@ -1,0 +1,12 @@
+firewall_rules: []
+
+# Old live rules to delete. Same fields as firewall_rules, written exactly as the live rule
+# (e.g. a bare `ufw allow 3389` = { port: 3389 }). Safe to keep listed: deleting twice is a no-op.
+firewall_rules_removed: []
+
+firewall_default_incoming: deny
+firewall_default_outgoing: allow
+firewall_logging: low
+
+# The port Ansible itself uses. The role refuses to run unless a rule keeps it open.
+firewall_ssh_port: "{{ ansible_port | default(22) }}"

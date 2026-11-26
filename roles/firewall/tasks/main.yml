@@ -1,0 +1,82 @@
+# MODE: additive. Ansible adds the rules in firewall_rules and REPORTS any extra
+# rules it finds, but never deletes them. Authoritative mode (delete extras) comes later.
+
+- name: Safety checks
+  ansible.builtin.assert:
+    that:
+      - (firewall_rules | selectattr('port', 'defined') | map(attribute='port') | map('string') | list) is contains(firewall_ssh_port | string)
+      - (firewall_rules | map(attribute='comment') | list | unique | length) == (firewall_rules | length)
+    fail_msg: >-
+      Refusing to touch the firewall: either no rule keeps SSH port {{ firewall_ssh_port }} open
+      (you'd be locked out), or two rules share a comment (comments must be unique).
+
+- name: Install ufw
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+- name: Apply rules
+  community.general.ufw:
+    rule: "{{ item.rule | default('allow') }}"
+    name: "{{ item.app | default(omit) }}"
+    port: "{{ item.port | string if item.port is defined else omit }}"
+    proto: "{{ item.proto | default('any') if item.port is defined else omit }}"
+    from_ip: "{{ lan_cidr if item.from | default('any') == 'lan' else item.from | default('any') }}"
+    interface: "{{ item.iface | default(omit) }}"
+    direction: "{{ 'in' if item.iface is defined else omit }}"
+    comment: "{{ item.comment }}"
+  loop: "{{ firewall_rules }}"
+  loop_control:
+    label: "{{ item.port if item.port is defined else 'app ' ~ item.app }}/{{ item.proto | default('any') }}: {{ item.comment }}"
+
+# Runs AFTER "Apply rules", so a replacement (e.g. SSH from LAN) exists before the old rule goes.
+- name: Remove retired rules
+  community.general.ufw:
+    delete: true
+    rule: "{{ item.rule | default('allow') }}"
+    name: "{{ item.app | default(omit) }}"
+    port: "{{ item.port | string if item.port is defined else omit }}"
+    proto: "{{ item.proto | default('any') if item.port is defined else omit }}"
+    from_ip: "{{ lan_cidr if item.from | default('any') == 'lan' else item.from | default('any') }}"
+  loop: "{{ firewall_rules_removed }}"
+  loop_control:
+    label: "{{ item.port if item.port is defined else 'app ' ~ item.app }}/{{ item.proto | default('any') }} from {{ item.from | default('any') }}"
+
+# Defaults are set only AFTER the allow rules exist, so SSH is never dropped.
+- name: Default policy (incoming)
+  community.general.ufw:
+    default: "{{ firewall_default_incoming }}"
+    direction: incoming
+
+- name: Default policy (outgoing)
+  community.general.ufw:
+    default: "{{ firewall_default_outgoing }}"
+    direction: outgoing
+
+- name: Logging
+  community.general.ufw:
+    logging: "{{ firewall_logging }}"
+
+- name: Enable ufw
+  community.general.ufw:
+    state: enabled
+
+# --- Drift report (read-only, runs in --check too) ---
+- name: Read live rules
+  ansible.builtin.command: ufw show added
+  register: firewall_live
+  changed_when: false
+  check_mode: false
+
+- name: Find rules that are live but not in Git
+  ansible.builtin.set_fact:
+    firewall_drift: >-
+      {{ firewall_live.stdout_lines
+         | select('match', '^ufw ')
+         | reject('search', firewall_rules | map(attribute='comment') | map('regex_escape') | join('|') )
+         | list }}
+
+- name: Report drift
+  ansible.builtin.debug:
+    msg: "{{ ['Live rules NOT in Git (add them to host_vars or delete them):'] + firewall_drift
+             if firewall_drift | length > 0 else 'No drift: live firewall matches Git.' }}"

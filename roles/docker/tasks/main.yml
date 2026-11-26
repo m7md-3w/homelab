@@ -1,0 +1,52 @@
+# Installs Docker Engine from Docker's official repo ONLY if no Docker is present.
+# An existing install (yours, with Portainer running on it) is left exactly as it is.
+
+- name: Check for an existing Docker install
+  ansible.builtin.command: docker --version
+  register: docker_present
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install Docker Engine
+  when: docker_present.rc != 0
+  block:
+    - name: Keyrings directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Docker apt key
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/ubuntu/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+
+    - name: Docker apt repo
+      ansible.builtin.deb822_repository:
+        name: docker
+        types: deb
+        uris: https://download.docker.com/linux/ubuntu
+        suites: "{{ ansible_distribution_release }}"
+        components: stable
+        architectures: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+        signed_by: /etc/apt/keyrings/docker.asc
+        state: present
+
+    - name: Docker packages
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: true
+
+- name: Docker running and enabled at boot
+  ansible.builtin.systemd_service:
+    name: docker
+    state: started
+    enabled: true

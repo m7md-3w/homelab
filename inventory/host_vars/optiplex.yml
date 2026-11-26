@@ -48,14 +48,24 @@ firewall_rules:
   # Drop this rule if no container uses the host's MariaDB.
   - { port: 3306, proto: tcp, from: 172.16.0.0/12, comment: "MariaDB from Docker networks" }
 
-  # --- Docker-published (documentation only) ---
-  - { port: 53,                                    comment: "Docker: DNS" }
-  - { port: 8080,                                  comment: "Docker: :8080" }
-  - { port: 8443,                                  comment: "Docker: :8443" }
-  - { port: 8010,                                  comment: "Docker: :8010" }
-  - { port: 8096,                                  comment: "Docker: Jellyfin HTTP" }
-  - { port: 8920,                                  comment: "Docker: Jellyfin HTTPS" }
-  - { port: 9443,                                  comment: "Docker: Portainer" }
+  # --- Docker-published containers (LAN only) ---
+  # IPv4: Docker skips ufw; the Docker guard below enforces LAN-only instead.
+  # IPv6: daemon.json has ip6tables=false, so IPv6 hits docker-proxy and ufw DOES apply.
+  #       These rules are IPv4-only (from: lan), so IPv6 to containers is denied.
+  - { port: 53,   from: lan,                       comment: "Docker: Pi-hole DNS" }
+  - { port: 8080, from: lan,                       comment: "Docker: Pi-hole web" }
+  - { port: 8443, from: lan,                       comment: "Docker: Pi-hole web (TLS)" }
+  - { port: 8010, from: lan,                       comment: "Docker: Paperless" }
+  - { port: 8096, from: lan,                       comment: "Docker: Jellyfin HTTP" }
+  - { port: 8920, from: lan,                       comment: "Docker: Jellyfin HTTPS" }
+  - { port: 7359, proto: udp, from: lan,           comment: "Docker: Jellyfin discovery" }
+  - { port: 9443, from: lan,                       comment: "Docker: Portainer" }
+  - { port: 4533, proto: tcp, from: lan,           comment: "Docker: Navidrome" }
+  - { port: 2283, proto: tcp, from: lan,           comment: "Docker: Immich" }
+  - { port: 580,  proto: tcp, from: lan,           comment: "Docker: Seafile" }
+
+firewall_docker_guard: true
+firewall_docker_public_ports: []   # containers meant for the internet go here, e.g. { port: 25565, proto: tcp }
 
 # Old live rules to delete, written exactly as they exist today.
 firewall_rules_removed:
@@ -68,6 +78,14 @@ firewall_rules_removed:
   - { app: Samba }
   - { port: 139 }
   - { port: 445 }
+  # Docker rules that allowed any source (opened containers to public IPv6 via docker-proxy)
+  - { port: 53 }
+  - { port: 8080 }
+  - { port: 8443 }
+  - { port: 8010 }
+  - { port: 8096 }
+  - { port: 8920 }
+  - { port: 9443 }
 
   # Nothing listening (2026-11-27). Game servers: move a line back up to firewall_rules to reopen.
   - { port: 25565 }             # Minecraft Java

@@ -8,5 +8,13 @@ firewall_default_incoming: deny
 firewall_default_outgoing: allow
 firewall_logging: low
 
+# --- Docker guard (IPv4) ---
+# Docker's published ports skip ufw on IPv4. When enabled, the DOCKER-USER chain drops
+# traffic to containers that arrives on the uplink from outside the LAN, unless the
+# published (host-side) port is listed in firewall_docker_public_ports.
+firewall_docker_guard: false
+firewall_docker_uplink: "{{ ansible_facts['default_ipv4']['interface'] }}"
+firewall_docker_public_ports: []   # e.g. [{ port: 25565, proto: tcp }]
+
 # The port Ansible itself uses. The role refuses to run unless a rule keeps it open.
 firewall_ssh_port: "{{ ansible_port | default(22) }}"

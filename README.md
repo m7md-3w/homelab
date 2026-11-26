@@ -54,9 +54,18 @@ Open a port = add a line to `host_vars/<host>.yml`, apply, commit.
 ## Firewall
 
 - **Additive mode:** rules in Git are added; live rules not in Git are **reported** at the end of the run, never deleted.
+- **Retiring a rule:** move it to `firewall_rules_removed`, written exactly as the live rule. It's deleted on the next run.
 - Each rule needs a unique `comment`. That comment is how drift is detected.
 - The role refuses to run if no rule keeps the SSH port open.
-- **Docker bypasses ufw.** A container published as `-p 8080:80` is reachable even with no ufw rule. Bind web apps to `127.0.0.1:8080:80` (cloudflared reaches them locally), and only publish game ports on `0.0.0.0`.
+
+### Docker and the firewall
+
+| | How container ports are filtered |
+|---|---|
+| **IPv4** | Docker skips ufw. The **Docker guard** (`firewall_docker_guard`) adds rules to the `DOCKER-USER` chain (in `/etc/ufw/after.rules`) that drop traffic arriving on the uplink from outside `lan_cidr`. Containers meant for the internet go in `firewall_docker_public_ports` (the host-side published port). |
+| **IPv6** | `daemon.json` has `ip6tables: false`, so IPv6 reaches containers through `docker-proxy` and **ufw applies normally**. Docker rules are written `from: lan` (IPv4-only), so IPv6 to containers is denied. |
+
+Blocked attempts are logged: `journalctl -k | grep DOCKER-USER`.
 
 ## Secrets
 

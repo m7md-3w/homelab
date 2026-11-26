@@ -1,0 +1,11 @@
+*filter
+:DOCKER-USER - [0:0]
+-A DOCKER-USER -i {{ firewall_docker_uplink }} -m conntrack --ctstate RELATED,ESTABLISHED -j RETURN
+-A DOCKER-USER -i {{ firewall_docker_uplink }} -s {{ lan_cidr }} -j RETURN
+{% for p in firewall_docker_public_ports %}
+-A DOCKER-USER -i {{ firewall_docker_uplink }} -p {{ p.proto | default('tcp') }} -m conntrack --ctorigdstport {{ p.port }} --ctdir ORIGINAL -j RETURN
+{% endfor %}
+-A DOCKER-USER -i {{ firewall_docker_uplink }} -m limit --limit 3/min -j LOG --log-prefix "[DOCKER-USER BLOCK] "
+-A DOCKER-USER -i {{ firewall_docker_uplink }} -j DROP
+-A DOCKER-USER -j RETURN
+COMMIT

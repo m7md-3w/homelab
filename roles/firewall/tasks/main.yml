@@ -57,6 +57,17 @@
   community.general.ufw:
     logging: "{{ firewall_logging }}"
 
+# Appended as its own *filter section at the end of ufw's after.rules, so ufw loads it on
+# every start/reload. Declaring :DOCKER-USER flushes the chain first, so reloads never duplicate.
+- name: Docker guard in DOCKER-USER (IPv4)
+  ansible.builtin.blockinfile:
+    path: /etc/ufw/after.rules
+    marker: "# {mark} ANSIBLE MANAGED: docker guard"
+    insertafter: EOF
+    block: "{{ lookup('ansible.builtin.template', 'docker-user.rules.j2') }}"
+    state: "{{ 'present' if firewall_docker_guard else 'absent' }}"
+  notify: Reload ufw
+
 - name: Enable ufw
   community.general.ufw:
     state: enabled

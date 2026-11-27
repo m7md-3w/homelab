@@ -3,3 +3,4 @@ collections/
 .vault_pass*
 vault_pass*
 .venv/
+.env

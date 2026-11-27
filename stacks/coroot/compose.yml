@@ -4,7 +4,7 @@
 #   - Prometheus capped at 1 GB, container logs capped at 30 MB each
 #   - versions pinned; Prometheus/ClickHouse not published on the host
 #   - UI on :8081 (8080 is Pi-hole). LAN-only via the Docker guard + ufw.
-# Deploy in Portainer → Stacks → Add stack → Web editor (paste this file). No secrets needed.
+# Deploy in Portainer → Stacks → Add stack → Repository, path stacks/coroot/compose.yml. No secrets needed.
 
 x-logging: &logging
   driver: json-file

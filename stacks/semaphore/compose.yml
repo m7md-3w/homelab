@@ -1,5 +1,5 @@
 # Semaphore UI: web front end for running this repo's Ansible playbooks.
-# Deploy in Portainer → Stacks → Add stack → Web editor (paste this file).
+# Deploy in Portainer → Stacks → Add stack → Repository, path stacks/semaphore/compose.yml.
 # Set these in Portainer's "Environment variables" section (never commit them):
 #   SEMAPHORE_ADMIN_PASSWORD         your login password
 #   SEMAPHORE_ACCESS_KEY_ENCRYPTION  output of: head -c32 /dev/urandom | base64

@@ -5,3 +5,8 @@ snapshot_catalog:
 
 # systemd OnCalendar expression.
 snapshot_schedule: hourly
+
+# Serve public.json over HTTP on localhost, for the Cloudflare tunnel to publish
+# (e.g. status.3node.net → http://localhost:8099). Needs nginx. Set to 0 to disable.
+# Only this one file is served; it's opt-in and redacted by design.
+snapshot_http_port: 8099

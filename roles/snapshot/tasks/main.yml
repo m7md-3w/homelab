@@ -39,3 +39,23 @@
     state: started
     daemon_reload: true
   ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Check for nginx
+  ansible.builtin.stat:
+    path: /usr/sbin/nginx
+  register: snapshot_nginx
+
+- name: Serve public.json on localhost for the tunnel
+  ansible.builtin.template:
+    src: nginx-snapshot.conf.j2
+    dest: /etc/nginx/conf.d/homelab-snapshot.conf
+    mode: "0644"
+  when: snapshot_http_port | int > 0 and snapshot_nginx.stat.exists
+  notify: Test and reload nginx
+
+- name: Remove the endpoint when disabled
+  ansible.builtin.file:
+    path: /etc/nginx/conf.d/homelab-snapshot.conf
+    state: absent
+  when: snapshot_http_port | int == 0
+  notify: Test and reload nginx

@@ -4,3 +4,8 @@
     name: homelab-snapshot.service
     state: started
     daemon_reload: true
+
+# nginx -t first: a bad config must never take the other sites down.
+- name: Test and reload nginx
+  ansible.builtin.shell: nginx -t && systemctl reload nginx
+  changed_when: true

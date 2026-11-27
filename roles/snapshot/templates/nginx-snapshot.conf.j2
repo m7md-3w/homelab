@@ -1,0 +1,18 @@
+# Managed by Ansible (homelab repo, roles/snapshot). Do not edit by hand.
+# Serves ONLY the public snapshot, on localhost; the Cloudflare tunnel publishes it.
+server {
+    listen 127.0.0.1:{{ snapshot_http_port }};
+    server_name _;
+    access_log off;
+
+    location = /public.json {
+        alias /var/lib/homelab-snapshot/public.json;
+        default_type application/json;
+        add_header Access-Control-Allow-Origin "*" always;     # read by the CV site in the browser
+        add_header Cache-Control "public, max-age=300" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+    location / {
+        return 404;
+    }
+}

@@ -123,6 +123,7 @@ Every hour a systemd timer runs `homelab-snapshot` and writes to `/var/lib/homel
 - **Opt-in:** edit `snapshot_catalog` in `host_vars/<host>.yml` (field guide is there), then `--tags snapshot`. A typo fails the run before it reaches the server.
 - **What's missing from the map?** `sudo jq .unlisted_containers /var/lib/homelab-snapshot/full.json`
 - **Run now:** `sudo systemctl start homelab-snapshot` · **Logs:** `journalctl -u homelab-snapshot`
+- **Published:** nginx serves only `public.json` on `127.0.0.1:8099` (`snapshot_http_port`); the `home` Cloudflare tunnel exposes it as `https://status.3node.net/public.json` for the CV map.
 
 ## Disk hygiene
 - Journal capped at 200 MB / 2 weeks (`base` role).

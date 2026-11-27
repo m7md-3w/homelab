@@ -142,7 +142,7 @@ snapshot_catalog:
       tech: "ISP router (CGNAT)"
       description: "Home gateway. No inbound ports: the ISP puts it behind carrier-grade NAT."
       check: { ping: 192.168.8.254 }
-      links: [optiplex, workstation]
+      links: [optiplex, workstation, nginx]
     - id: optiplex
       kind: host
       label: "Home server"
@@ -163,16 +163,16 @@ snapshot_catalog:
       category: "Edge & networking"
       label: "Secure tunnel"
       tech: "Cloudflare Tunnel (cloudflared)"
-      description: "Publishes the web apps through an outbound tunnel, so no ports are opened at home."
+      description: "Publishes selected apps through an outbound tunnel, so no ports are opened at home."
       check: { unit: cloudflared.service }
-      links: [nginx]
+      links: [homeassistant, dashbot]
     - id: nginx
       kind: service
       host: optiplex
       category: "Edge & networking"
       label: "Reverse proxy"
       tech: "nginx (HTTP + TCP/UDP streams)"
-      description: "Routes each domain to its app, and relays game-streaming traffic."
+      description: "Routes each domain to its app over direct IPv6 (when the ISP allows it), and relays game streaming."
       check: { unit: nginx.service }
       # Portainer is proxied too, but left off the public map on purpose.
       links: [jellyfin, navidrome, immich, paperless, seafile, homeassistant, workstation]
@@ -190,7 +190,7 @@ snapshot_catalog:
       category: "Edge & networking"
       label: "Dynamic DNS"
       tech: "ddclient"
-      description: "Keeps DNS records pointed at the current home IP."
+      description: "Keeps the home's public IPv6 address up to date in DNS."
       check: { unit: ddclient.service }
 
     # --- Media ---
@@ -200,7 +200,7 @@ snapshot_catalog:
       category: "Media"
       label: "Movies & TV streaming"
       tech: "Jellyfin"
-      description: "Self-hosted media server with hardware transcoding."
+      description: "Self-hosted movies and TV, streamed to any device."
       check: { container: jellyfin_new }
     - id: navidrome
       kind: service
@@ -285,11 +285,11 @@ snapshot_catalog:
       check: { project: coroot }
     # Off the public map on purpose: Portainer (admin UI), dashbot (TODO: describe it, then
     # uncomment). Template:
-    # - id: dashbot
-    #   kind: service
-    #   host: optiplex
-    #   category: "Personal projects"
-    #   label: "Dashbot"
-    #   tech: "Python · Postgres · Redis"
-    #   description: "TODO"
-    #   check: { project: dashbot }
+    - id: dashbot
+      kind: service
+      host: optiplex
+      category: "Personal projects"
+      label: "Dashbot"
+      tech: "Python · Postgres · Redis"
+      description: "A full stack app. It shows statistics of Discord users growth. Has a fully functional UI at `dash.3node.net`"
+      check: { project: dashbot }

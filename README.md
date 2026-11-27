@@ -108,7 +108,7 @@ Deploy: Portainer → Stacks → Add stack → **Repository** → this repo, `re
 2. **Repository:** `git@github.com:m7md-3w/homelab.git`, branch `main`, key `github-deploy`.
 3. **Inventory:** type *File*, path `inventory/hosts.yml`, SSH key `homelab-ansible`.
 4. **Variable Group:** `empty`, with `{}`.
-5. **Task Templates:** `Drift check` → `playbooks/site.yml` with CLI args `["--check","--diff"]`, schedule nightly. `Apply` → `playbooks/site.yml`.
+5. **Task Templates:** `Drift check` → `playbooks/site.yml` with CLI args `--check` and `--diff` as two separate items (not a JSON list), schedule nightly. Variable group environment: `{"ANSIBLE_HOST_KEY_CHECKING": "False"}`. `Apply` → `playbooks/site.yml`.
 
 ## Disk hygiene
 - Journal capped at 200 MB / 2 weeks (`base` role).

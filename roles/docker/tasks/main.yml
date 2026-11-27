@@ -50,3 +50,24 @@
     name: docker
     state: started
     enabled: true
+
+- name: Docker daemon config
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    content: "{{ docker_daemon_config | to_nice_json }}\n"
+    mode: "0644"
+    validate: dockerd --validate --config-file=%s
+  register: docker_daemon_json
+
+- name: Restart Docker to apply daemon config
+  ansible.builtin.systemd_service:
+    name: docker
+    state: restarted
+  when: docker_daemon_json is changed and docker_restart_on_config_change
+
+- name: Remind that daemon config is pending
+  ansible.builtin.debug:
+    msg: >-
+      daemon.json changed but Docker was NOT restarted (docker_restart_on_config_change=false).
+      It applies at next reboot or `sudo systemctl restart docker` (restarts all containers).
+  when: docker_daemon_json is changed and not docker_restart_on_config_change

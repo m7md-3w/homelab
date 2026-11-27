@@ -91,3 +91,30 @@ Back up `vault_pass` somewhere safe (a password manager). Without it the vault c
 | docker | installs Docker Engine **only if missing** | an existing install, daemon config |
 | cloudflared | keeps the service enabled and running | its config and token |
 | tailscale | installs and joins the tailnet | — |
+
+## Stacks (homelab tooling)
+
+`stacks/` holds compose files for the tools that *run* this homelab, so moving to a new machine needs nothing but this repo. App stacks (Jellyfin, Immich…) stay in Portainer.
+
+| Stack | UI | Notes |
+|---|---|---|
+| `semaphore` | `http://<server>:3000` | Runs these playbooks from Git. Needs `SEMAPHORE_ADMIN_PASSWORD` and `SEMAPHORE_ACCESS_KEY_ENCRYPTION` set as Portainer env vars. |
+| `coroot` | `http://<server>:8081` | Live service map + monitoring. 3-day retention, Prometheus ≤ 1 GB. |
+
+Deploy: Portainer → Stacks → Add stack → Web editor → paste the file.
+
+### Semaphore setup (once, in the UI)
+1. **Key Store:** add `github-deploy` (SSH key, paste `~/.ssh/semaphore_github`) and `homelab-ansible` (SSH key, paste `~/.ssh/homelab_ansible`, user `ansible`).
+2. **Repository:** `git@github.com:m7md-3w/homelab.git`, branch `main`, key `github-deploy`.
+3. **Inventory:** type *File*, path `inventory/hosts.yml`, SSH key `homelab-ansible`.
+4. **Variable Group:** `empty`, with `{}`.
+5. **Task Templates:** `Drift check` → `playbooks/site.yml` with CLI args `["--check","--diff"]`, schedule nightly. `Apply` → `playbooks/site.yml`.
+
+## Disk hygiene
+- Journal capped at 200 MB / 2 weeks (`base` role).
+- Docker logs capped at 10 MB × 3 per container (`docker_daemon_config`). Takes effect after Docker restarts and only for containers created afterwards. Recreate a stack to apply it.
+
+## Moving to a new machine
+1. Install Ubuntu Server, then add it to `inventory/hosts.yml` (or change `ansible_host`) and rename/copy `host_vars`.
+2. `bootstrap.yml`, then `site.yml`: users, SSH, firewall, Docker, cloudflared service.
+3. Install Portainer, deploy `stacks/`, restore app stacks and their volumes.

@@ -63,6 +63,10 @@ firewall_rules:
   - { port: 4533, proto: tcp, from: lan,           comment: "Docker: Navidrome" }
   - { port: 2283, proto: tcp, from: lan,           comment: "Docker: Immich" }
   - { port: 580,  proto: tcp, from: lan,           comment: "Docker: Seafile" }
+  - { port: 8081, proto: tcp, from: lan,           comment: "Docker: Coroot" }
+
+  # --- Homelab tooling (stacks/ in this repo) ---
+  - { port: 3000, proto: tcp, from: lan,           comment: "Semaphore UI (host network)" }
 
 firewall_docker_guard: true
 firewall_docker_public_ports: []   # containers meant for the internet go here, e.g. { port: 25565, proto: tcp }

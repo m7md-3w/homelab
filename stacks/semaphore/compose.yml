@@ -1,0 +1,37 @@
+# Semaphore UI: web front end for running this repo's Ansible playbooks.
+# Deploy in Portainer → Stacks → Add stack → Web editor (paste this file).
+# Set these in Portainer's "Environment variables" section (never commit them):
+#   SEMAPHORE_ADMIN_PASSWORD         your login password
+#   SEMAPHORE_ACCESS_KEY_ENCRYPTION  output of: head -c32 /dev/urandom | base64
+#   TZ                               optional, e.g. Asia/Riyadh (default UTC)
+#
+# Host networking: Semaphore SSHes to this same machine, and from the host network
+# that traffic stays local, so the LAN-only SSH rule doesn't block it. The UI listens
+# on :3000 and ufw applies directly (rule "Semaphore UI (LAN)" in host_vars).
+
+services:
+  semaphore:
+    image: semaphoreui/semaphore:v2.20.23
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - semaphore_data:/var/lib/semaphore
+      - semaphore_config:/etc/semaphore
+    environment:
+      SEMAPHORE_DB_DIALECT: sqlite
+      SEMAPHORE_DB_PATH: /var/lib/semaphore
+      SEMAPHORE_PLAYBOOK_PATH: /tmp/semaphore/
+      SEMAPHORE_PORT: "3000"
+      SEMAPHORE_ADMIN: admin
+      SEMAPHORE_ADMIN_NAME: admin
+      SEMAPHORE_ADMIN_EMAIL: admin@localhost
+      SEMAPHORE_ADMIN_PASSWORD: ${SEMAPHORE_ADMIN_PASSWORD:?set in Portainer env vars}
+      SEMAPHORE_ACCESS_KEY_ENCRYPTION: ${SEMAPHORE_ACCESS_KEY_ENCRYPTION:?set in Portainer env vars}
+      TZ: ${TZ:-UTC}
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  semaphore_data: {}
+  semaphore_config: {}

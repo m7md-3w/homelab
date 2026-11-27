@@ -1,0 +1,15 @@
+# Full contents of /etc/docker/daemon.json.
+# ipv6/ip6tables=false matter: the firewall role relies on IPv6 to containers going
+# through docker-proxy (where ufw applies). Don't flip them without revisiting firewall.
+docker_daemon_config:
+  ipv6: false
+  ip6tables: false
+  log-driver: json-file
+  log-opts:
+    max-size: "10m"
+    max-file: "3"
+
+# Restarting dockerd restarts EVERY container. Off by default: a changed daemon.json
+# takes effect at the next reboot or manual `systemctl restart docker`.
+# Log limits only apply to containers created after that (recreate a stack to pick them up).
+docker_restart_on_config_change: false

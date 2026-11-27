@@ -10,3 +10,7 @@ base_packages:
 base_unattended_upgrades: true
 
 base_ssh_harden: false
+
+# systemd journal cap (Ubuntu's default is 10% of the filesystem, max 4G).
+base_journald_max_use: 200M
+base_journald_max_retention: 2week

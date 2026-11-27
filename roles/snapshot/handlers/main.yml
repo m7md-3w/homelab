@@ -1,0 +1,6 @@
+# Oneshot: "started" runs it once and waits, so a broken script fails the play.
+- name: Run snapshot
+  ansible.builtin.systemd_service:
+    name: homelab-snapshot.service
+    state: started
+    daemon_reload: true

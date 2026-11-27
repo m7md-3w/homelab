@@ -26,3 +26,8 @@
   hosts: tailnet
   roles:
     - { role: tailscale, tags: [tailscale] }
+
+- name: Homelab snapshot (feeds the CV map)
+  hosts: servers
+  roles:
+    - { role: snapshot, tags: [snapshot] }

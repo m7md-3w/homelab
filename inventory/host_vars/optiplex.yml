@@ -110,3 +110,186 @@ firewall_rules_removed:
   - { port: 51212 }
   - { port: 11103 }             # container is bound to 127.0.0.1 anyway
   - { port: 48010, proto: udp } # covered by the 48010 tcp+udp rule
+
+# --- Homelab snapshot: the public map (roles/snapshot) ---
+# OPT-IN: only nodes listed here appear in public.json. A new container never shows up
+# on its own. Run the snapshot and look at `unlisted_containers` in full.json to see
+# what's missing.
+#
+# Node fields (only label/tech/category/description/host/links ever reach public.json):
+#   id           unique, used by links/host
+#   kind         external | device | host | service
+#   label        friendly name ("Media streaming")
+#   tech         the technical name, kept ("Jellyfin")
+#   category     groups services on the map
+#   description  one short sentence
+#   host         id of the machine it runs on
+#   links        ids this node sends traffic to (arrows on the map)
+#   check        private, how status is measured. One of:
+#                  { self: true }          this machine (up while the snapshot runs)
+#                  { container: <name> }   one container
+#                  { project: <name> }     a whole compose stack (all must be up)
+#                  { unit: <name> }        a systemd service
+#                  { ping: <ip> }          another machine on the LAN
+#                no check = no status tag (e.g. "Internet")
+snapshot_catalog:
+  nodes:
+    # --- Network ---
+    - { id: internet, kind: external, label: "Internet", links: [router, cloudflared] }
+    - id: router
+      kind: device
+      label: "Router"
+      tech: "ISP router (CGNAT)"
+      description: "Home gateway. No inbound ports: the ISP puts it behind carrier-grade NAT."
+      check: { ping: 192.168.8.254 }
+      links: [optiplex, workstation]
+    - id: optiplex
+      kind: host
+      label: "Home server"
+      tech: "Ubuntu Server 24.04 · Docker"
+      description: "Runs everything below. Configured with Ansible from Git."
+      check: { self: true }
+    - id: workstation
+      kind: host
+      label: "Workstation"
+      tech: "CachyOS · Sunshine"
+      description: "Daily driver and game-streaming host."
+      check: { ping: 192.168.8.104 }
+
+    # --- Edge & networking ---
+    - id: cloudflared
+      kind: service
+      host: optiplex
+      category: "Edge & networking"
+      label: "Secure tunnel"
+      tech: "Cloudflare Tunnel (cloudflared)"
+      description: "Publishes the web apps through an outbound tunnel, so no ports are opened at home."
+      check: { unit: cloudflared.service }
+      links: [nginx]
+    - id: nginx
+      kind: service
+      host: optiplex
+      category: "Edge & networking"
+      label: "Reverse proxy"
+      tech: "nginx (HTTP + TCP/UDP streams)"
+      description: "Routes each domain to its app, and relays game-streaming traffic."
+      check: { unit: nginx.service }
+      # Portainer is proxied too, but left off the public map on purpose.
+      links: [jellyfin, navidrome, immich, paperless, seafile, homeassistant, workstation]
+    - id: pihole
+      kind: service
+      host: optiplex
+      category: "Edge & networking"
+      label: "Network-wide DNS & ad blocking"
+      tech: "Pi-hole"
+      description: "Filters ads and trackers for every device on the network."
+      check: { container: pihole }
+    - id: ddclient
+      kind: service
+      host: optiplex
+      category: "Edge & networking"
+      label: "Dynamic DNS"
+      tech: "ddclient"
+      description: "Keeps DNS records pointed at the current home IP."
+      check: { unit: ddclient.service }
+
+    # --- Media ---
+    - id: jellyfin
+      kind: service
+      host: optiplex
+      category: "Media"
+      label: "Movies & TV streaming"
+      tech: "Jellyfin"
+      description: "Self-hosted media server with hardware transcoding."
+      check: { container: jellyfin_new }
+    - id: navidrome
+      kind: service
+      host: optiplex
+      category: "Media"
+      label: "Music streaming"
+      tech: "Navidrome"
+      description: "Personal music library, Subsonic-compatible."
+      check: { project: navidrome }
+    - id: immich
+      kind: service
+      host: optiplex
+      category: "Media"
+      label: "Photo & video backup"
+      tech: "Immich (Postgres + pgvector, ML)"
+      description: "Phone backups with face recognition and smart search."
+      check: { project: immich }
+
+    # --- Files & documents ---
+    - id: paperless
+      kind: service
+      host: optiplex
+      category: "Files & documents"
+      label: "Document archive"
+      tech: "Paperless-ngx (Postgres, Tika, Gotenberg)"
+      description: "Scans become searchable, tagged PDFs via OCR."
+      check: { project: paperless }
+    - id: seafile
+      kind: service
+      host: optiplex
+      category: "Files & documents"
+      label: "File sync & sharing"
+      tech: "Seafile (MariaDB, Redis)"
+      description: "Dropbox-style sync across devices."
+      check: { project: seafile }
+    - id: samba
+      kind: service
+      host: optiplex
+      category: "Files & documents"
+      label: "Network file shares"
+      tech: "Samba (SMB)"
+      description: "Shared drives for the home network."
+      check: { unit: smbd.service }
+
+    # --- Home ---
+    - id: homeassistant
+      kind: service
+      host: optiplex
+      category: "Home automation"
+      label: "Smart home hub"
+      tech: "Home Assistant"
+      description: "Automations and dashboards for the home's devices."
+      check: { container: homeassistant }
+
+    # --- Data ---
+    - id: mariadb
+      kind: service
+      host: optiplex
+      category: "Data"
+      label: "Shared SQL database"
+      tech: "MariaDB"
+      description: "Database server for apps and personal projects."
+      check: { unit: mariadb.service }
+
+    # --- Operations ---
+    - id: semaphore
+      kind: service
+      host: optiplex
+      category: "Operations"
+      label: "Infrastructure as code"
+      tech: "Ansible + Semaphore UI"
+      description: "Server config lives in Git; a nightly run checks for drift."
+      check: { project: semahpore }
+      links: [optiplex]
+    - id: coroot
+      kind: service
+      host: optiplex
+      category: "Operations"
+      label: "Monitoring & service map"
+      tech: "Coroot (eBPF, Prometheus, ClickHouse)"
+      description: "Live metrics, logs and dependency map, kept 3 days."
+      check: { project: coroot }
+    # Off the public map on purpose: Portainer (admin UI), dashbot (TODO: describe it, then
+    # uncomment). Template:
+    # - id: dashbot
+    #   kind: service
+    #   host: optiplex
+    #   category: "Personal projects"
+    #   label: "Dashbot"
+    #   tech: "Python · Postgres · Redis"
+    #   description: "TODO"
+    #   check: { project: dashbot }

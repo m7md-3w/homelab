@@ -1,0 +1,7 @@
+# What the public map shows. Opt-in: nothing appears until it's listed here.
+# Override per host in inventory/host_vars/<host>.yml (see optiplex.yml for the field guide).
+snapshot_catalog:
+  nodes: []
+
+# systemd OnCalendar expression.
+snapshot_schedule: hourly

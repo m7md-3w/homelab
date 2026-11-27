@@ -1,0 +1,41 @@
+- name: Install snapshot script
+  ansible.builtin.copy:
+    src: homelab-snapshot.py
+    dest: /usr/local/bin/homelab-snapshot
+    mode: "0755"
+  notify: Run snapshot
+
+- name: Catalog directory
+  ansible.builtin.file:
+    path: /etc/homelab-snapshot
+    state: directory
+    mode: "0755"
+
+# The catalog holds private check targets (e.g. LAN IPs to ping), so root-only.
+# validate: a typo in host_vars fails here, before it reaches the server.
+- name: Write catalog
+  ansible.builtin.copy:
+    content: "{{ snapshot_catalog | to_nice_json }}\n"
+    dest: /etc/homelab-snapshot/catalog.json
+    mode: "0600"
+    validate: /usr/bin/python3 /usr/local/bin/homelab-snapshot --validate %s
+  notify: Run snapshot
+
+- name: Systemd service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop:
+    - homelab-snapshot.service
+    - homelab-snapshot.timer
+  notify: Run snapshot
+
+# In check mode on a fresh machine the unit doesn't exist yet; don't fail the preview.
+- name: Enable hourly timer
+  ansible.builtin.systemd_service:
+    name: homelab-snapshot.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  ignore_errors: "{{ ansible_check_mode }}"

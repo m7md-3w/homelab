@@ -91,6 +91,7 @@ Back up `vault_pass` somewhere safe (a password manager). Without it the vault c
 | docker | installs Docker Engine **only if missing** | an existing install, daemon config |
 | cloudflared | keeps the service enabled and running | its config and token |
 | tailscale | installs and joins the tailnet | — |
+| snapshot | hourly snapshot of what runs here → `full.json` (private) + `public.json` (CV map) | everything not in the catalog |
 
 ## Stacks (homelab tooling)
 
@@ -109,6 +110,19 @@ Deploy: Portainer → Stacks → Add stack → **Repository** → this repo, `re
 3. **Inventory:** type *File*, path `inventory/hosts.yml`, SSH key `homelab-ansible`.
 4. **Variable Group:** `empty`, with `{}`.
 5. **Task Templates:** `Drift check` → `playbooks/site.yml` with CLI args `--check` and `--diff` as two separate items (not a JSON list), schedule nightly. Variable group environment: `{"ANSIBLE_HOST_KEY_CHECKING": "False"}`. `Apply` → `playbooks/site.yml`.
+
+## Homelab snapshot (CV map data)
+
+Every hour a systemd timer runs `homelab-snapshot` and writes to `/var/lib/homelab-snapshot/`:
+
+| File | Who | Contains |
+|---|---|---|
+| `full.json` | root only | containers, listening ports, interfaces, disk/RAM, per-check detail, `unlisted_containers` |
+| `public.json` | safe to publish | only catalog nodes: label, tech, category, description, links, status (`up`/`degraded`/`down`/`unknown`), `since` |
+
+- **Opt-in:** edit `snapshot_catalog` in `host_vars/<host>.yml` (field guide is there), then `--tags snapshot`. A typo fails the run before it reaches the server.
+- **What's missing from the map?** `sudo jq .unlisted_containers /var/lib/homelab-snapshot/full.json`
+- **Run now:** `sudo systemctl start homelab-snapshot` · **Logs:** `journalctl -u homelab-snapshot`
 
 ## Disk hygiene
 - Journal capped at 200 MB / 2 weeks (`base` role).

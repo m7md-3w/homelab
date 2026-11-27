@@ -1,0 +1,12 @@
+# Managed by Ansible (homelab repo). Do not edit by hand.
+[Unit]
+Description=Run homelab snapshot {{ snapshot_schedule }}
+
+[Timer]
+OnBootSec=2min
+OnCalendar={{ snapshot_schedule }}
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target

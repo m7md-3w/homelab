@@ -1,0 +1,18 @@
+# Managed by Ansible (homelab repo). Do not edit by hand.
+[Unit]
+Description=Homelab snapshot (writes /var/lib/homelab-snapshot/*.json)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/homelab-snapshot --catalog /etc/homelab-snapshot/catalog.json --out /var/lib/homelab-snapshot
+StateDirectory=homelab-snapshot
+# Read-only view of the system; it only writes its own state directory.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+NoNewPrivileges=true
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=120

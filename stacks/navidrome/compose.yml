@@ -1,0 +1,15 @@
+# Navidrome: music streaming (Subsonic-compatible).
+# Deploy in Portainer → Stacks → Add stack → Repository, name "navidrome", path stacks/navidrome/compose.yml.
+# No secrets needed. Its database and cache stay in /home/m7md/docker_apps/navidrome/data.
+# Port is LAN-only (host_vars firewall rule "Docker: Navidrome"); nginx proxies :4533.
+
+services:
+  navidrome:
+    image: deluan/navidrome:0.64.2
+    restart: unless-stopped
+    user: "1000:1000"   # must own the data folder
+    ports:
+      - "4533:4533"
+    volumes:
+      - /home/m7md/docker_apps/navidrome/data:/data
+      - /media/Toshiba-HDD-2TB/Media/Music:/music:ro

@@ -93,16 +93,29 @@ Back up `vault_pass` somewhere safe (a password manager). Without it the vault c
 | tailscale | installs and joins the tailnet | — |
 | snapshot | hourly snapshot of what runs here → `full.json` (private) + `public.json` (CV map) | everything not in the catalog |
 
-## Stacks (homelab tooling)
+## Stacks
 
-`stacks/` holds compose files for the tools that *run* this homelab, so moving to a new machine needs nothing but this repo. App stacks (Jellyfin, Immich…) stay in Portainer.
+`stacks/` holds the compose file of every stack that runs 24/7, so moving to a new machine needs nothing but this repo (plus each stack's `.env`).
 
 | Stack | UI | Notes |
 |---|---|---|
 | `semaphore` | `http://<server>:3000` | Runs these playbooks from Git. Needs `SEMAPHORE_ADMIN_PASSWORD` and `SEMAPHORE_ACCESS_KEY_ENCRYPTION` set as Portainer env vars. |
 | `coroot` | `http://<server>:8081` | Live service map + monitoring. 3-day retention, Prometheus ≤ 1 GB. |
+| `jellyfin` | `http://<server>:8096` | Movies & TV. Config in `~/docker_apps/jellyfin`. |
+| `navidrome` | `http://<server>:4533` | Music. Data in `~/docker_apps/navidrome/data`. |
+| `homeassistant` | `http://<server>:8123` | Host network, privileged. Config in `~/docker_apps/HomeAssistant/config`. |
+| `pihole` | `http://<server>:8080/admin` | LAN DNS. Needs `.env`. Data in `~/docker_apps/pi-hole/etc-pihole`. |
+| `immich` | `http://<server>:2283` | Photos. Needs `.env`. Photos in `/media/ToshibaOneTera/immich`, DB in `~/docker_apps/immich-app/postgres`. Bump both `v3.x.y` tags together, after reading the release notes. |
+| `paperless` | `http://<server>:8010` | Documents. Needs `.env`. **Data in named volumes `paperless_*`** (pinned names). |
+| `seafile` | `http://<server>:580` | Files. Needs `.env`. Data in `~/docker_apps/seafile`. Merged from the official `seafile-server.yml` + `seadoc.yml`. |
 
 Deploy: Portainer → Stacks → Add stack → **Repository** → this repo, `refs/heads/main`, compose path `stacks/<name>/compose.yml`, GitOps polling on. A push to `main` redeploys the stack.
+
+Rules for files in `stacks/`:
+- **No passwords in compose files.** Write `${VAR:?}`; the values live in a gitignored `stacks/<name>/.env`, loaded in Portainer (*Load variables from .env file*). A committed `.env.example` lists the names.
+- **Absolute host paths only.** Portainer resolves `./x` inside its own clone, not `~/docker_apps/<app>`.
+- **Pin image versions.** Updating = changing the tag in a commit.
+- **Pin named volumes that already hold data** (`name: <old_project>_<volume>`), so the Portainer stack name can't point a stack at a fresh, empty volume.
 
 ### Semaphore setup (once, in the UI)
 1. **Key Store:** add `github-deploy` (SSH key, paste `~/.ssh/semaphore_github`) and `homelab-ansible` (SSH key, paste `~/.ssh/homelab_ansible`, user `ansible`).

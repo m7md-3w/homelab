@@ -196,7 +196,7 @@ snapshot_catalog:
       label: "Network-wide DNS & ad blocking"
       tech: "Pi-hole"
       description: "Filters ads and trackers for every device on the network."
-      check: { container: pihole }
+      check: { project: pihole }
     - id: ddclient
       kind: service
       host: optiplex
@@ -214,7 +214,7 @@ snapshot_catalog:
       label: "Movies & TV streaming"
       tech: "Jellyfin"
       description: "Self-hosted movies and TV, streamed to any device."
-      check: { container: jellyfin_new }
+      check: { project: jellyfin }
     - id: navidrome
       kind: service
       host: optiplex
@@ -266,7 +266,7 @@ snapshot_catalog:
       label: "Smart home hub"
       tech: "Home Assistant"
       description: "Automations and dashboards for the home's devices."
-      check: { container: homeassistant }
+      check: { project: homeassistant }
 
     # --- Data ---
     - id: mariadb
@@ -286,7 +286,7 @@ snapshot_catalog:
       label: "Infrastructure as code"
       tech: "Ansible + Semaphore UI"
       description: "Server config lives in Git; a nightly run checks for drift."
-      check: { project: semahpore }
+      check: { project: semaphore }
       links: [optiplex]
     - id: coroot
       kind: service

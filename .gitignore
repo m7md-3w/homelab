@@ -4,3 +4,5 @@ collections/
 vault_pass*
 .venv/
 .env
+temp/
+prompts/

@@ -1,0 +1,58 @@
+# Immich: photo and video backup (server, machine learning, Valkey, Postgres + vector search).
+# Deploy in Portainer → Stacks → Add stack → Repository, name "immich", path stacks/immich/compose.yml.
+# Env vars: load stacks/immich/.env (see .env.example) with "Load variables from .env file".
+# Photos stay in /media/ToshibaOneTera/immich, the database in /home/m7md/docker_apps/immich-app/postgres.
+# Based on the official release compose file. Upgrading: read the release notes first (Immich
+# sometimes changes the Postgres image), then bump both v3.x.y tags together.
+# Port 2283 is LAN-only (host_vars firewall rule "Docker: Immich"); nginx proxies it.
+
+services:
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:v3.3.6
+    restart: always
+    volumes:
+      - /media/ToshibaOneTera/immich:/data
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:?set in stacks/immich/.env}
+      DB_USERNAME: postgres
+      DB_DATABASE_NAME: immich
+    ports:
+      - "2283:2283"
+    depends_on:
+      - redis
+      - database
+    healthcheck:
+      disable: false
+
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:v3.3.6
+    restart: always
+    volumes:
+      - model-cache:/cache
+    healthcheck:
+      disable: false
+
+  redis:
+    image: docker.io/valkey/valkey:9@sha256:c123e3715db63d06d4ad6964884037aa0d5d4d703939b9929954112889708e1d
+    restart: always
+    healthcheck:
+      test: redis-cli ping | grep -q PONG || exit 1
+
+  database:
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    restart: always
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set in stacks/immich/.env}
+      POSTGRES_USER: postgres
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+    volumes:
+      - /home/m7md/docker_apps/immich-app/postgres:/var/lib/postgresql/data
+    shm_size: 128mb
+    healthcheck:
+      disable: false
+
+volumes:
+  model-cache:
+    name: immich_model-cache   # the existing volume; only a cache, re-downloads if lost

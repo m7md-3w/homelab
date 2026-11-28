@@ -1,0 +1,75 @@
+# Paperless-ngx: document archive with OCR (Postgres, Valkey, Gotenberg + Tika for Office files and email).
+# Deploy in Portainer → Stacks → Add stack → Repository, name "paperless", path stacks/paperless/compose.yml.
+# Env vars: load stacks/paperless/.env (see .env.example) with "Load variables from .env file".
+# All documents live in the named volumes below. Their names are pinned so a different
+# stack name can't start Paperless on empty volumes. Never run "down -v" on this stack.
+# Port 8010 is LAN-only (host_vars firewall rule "Docker: Paperless"); nginx proxies it.
+
+services:
+  broker:
+    image: docker.io/valkey/valkey:9.1.3-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+
+  db:
+    image: docker.io/library/postgres:18.6
+    restart: unless-stopped
+    volumes:
+      - pgdata:/var/lib/postgresql
+    environment:
+      POSTGRES_DB: paperless
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: ${PAPERLESS_DB_PASSWORD:?set in stacks/paperless/.env}
+
+  webserver:
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.4.0
+    restart: unless-stopped
+    depends_on:
+      - db
+      - broker
+      - gotenberg
+      - tika
+    ports:
+      - "8010:8000"
+    volumes:
+      - data:/usr/src/paperless/data
+      - media:/usr/src/paperless/media
+      - /home/m7md/docker_apps/paperless-ngx/export:/usr/src/paperless/export
+      - /home/m7md/docker_apps/paperless-ngx/consume:/usr/src/paperless/consume
+    environment:
+      PAPERLESS_SECRET_KEY: ${PAPERLESS_SECRET_KEY:?set in stacks/paperless/.env}
+      PAPERLESS_URL: https://pl-ngx.3node.net
+      PAPERLESS_TIME_ZONE: Asia/Riyadh
+      PAPERLESS_OCR_LANGUAGE: eng+ara
+      PAPERLESS_OCR_LANGUAGES: eng ara
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_DBENGINE: postgresql
+      PAPERLESS_DBHOST: db
+      PAPERLESS_DBPASS: ${PAPERLESS_DB_PASSWORD:?set in stacks/paperless/.env}
+      PAPERLESS_TIKA_ENABLED: 1
+      PAPERLESS_TIKA_GOTENBERG_ENDPOINT: http://gotenberg:3000
+      PAPERLESS_TIKA_ENDPOINT: http://tika:9998
+
+  gotenberg:
+    image: docker.io/gotenberg/gotenberg:8.37.0
+    restart: unless-stopped
+    # Used to convert .eml files. No JavaScript and no external content (tracking pixels).
+    command:
+      - "gotenberg"
+      - "--chromium-disable-javascript=true"
+      - "--chromium-allow-list=^file:///tmp/.*"
+
+  tika:
+    image: docker.io/apache/tika:3.3.1.0
+    restart: unless-stopped
+
+volumes:
+  data:
+    name: paperless_data
+  media:
+    name: paperless_media
+  pgdata:
+    name: paperless_pgdata
+  redisdata:
+    name: paperless_redisdata

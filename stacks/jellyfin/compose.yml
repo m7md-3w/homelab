@@ -1,0 +1,33 @@
+# Jellyfin: movies and TV streaming.
+# Deploy in Portainer → Stacks → Add stack → Repository, name "jellyfin", path stacks/jellyfin/compose.yml.
+# No secrets needed. Config and cache stay in /home/m7md/docker_apps/jellyfin.
+# Ports are LAN-only (host_vars firewall rules "Docker: Jellyfin …"); nginx proxies :8096.
+
+services:
+  jellyfin:
+    image: lscr.io/linuxserver/jellyfin:10.11.11ubu2404-ls36
+    restart: unless-stopped
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: Etc/UTC
+    volumes:
+      - /home/m7md/docker_apps/jellyfin/library:/config
+      - /home/m7md/docker_apps/jellyfin/cache:/cache
+      - /media/ToshibaOneTera/movies:/data/movies
+      - /media/ToshibaOneTera/TV:/data/tvshows
+      - /media/Toshiba-HDD-2TB/Media/TV:/data/other_tvshows
+      - /media/Toshiba-HDD-2TB/Media/Other:/data/other
+      - /home/m7md/videos:/data/videos
+    ports:
+      - "8096:8096"        # HTTP
+      - "8920:8920"        # HTTPS
+      - "7359:7359/udp"    # client discovery on the LAN
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8096/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s

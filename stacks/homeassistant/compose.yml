@@ -1,0 +1,24 @@
+# Home Assistant: home automation.
+# Deploy in Portainer → Stacks → Add stack → Repository, name "homeassistant", path stacks/homeassistant/compose.yml.
+# No secrets needed. Its config (users, integrations, history) stays in /home/m7md/docker_apps/HomeAssistant/config.
+# Host networking: device discovery (mDNS, Bluetooth over D-Bus) needs it. UI on :8123,
+# LAN-only via ufw (rule "Home Assistant (LAN)"); the Cloudflare tunnel serves it publicly.
+
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2025.11.1
+    restart: unless-stopped
+    privileged: true
+    network_mode: host
+    environment:
+      TZ: Asia/Riyadh
+    volumes:
+      - /home/m7md/docker_apps/HomeAssistant/config:/config
+      - /etc/localtime:/etc/localtime:ro
+      - /run/dbus:/run/dbus:ro
+    healthcheck:
+      test: ["CMD", "sh", "-c", "curl -f -s -S localhost:8123 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

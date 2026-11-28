@@ -142,7 +142,14 @@ snapshot_catalog:
       tech: "ISP router (CGNAT)"
       description: "Home gateway. No inbound ports: the ISP puts it behind carrier-grade NAT."
       check: { ping: 192.168.8.254 }
-      links: [optiplex, workstation, nginx, printer]
+      links: [switch, nginx]   # switch = the cable (tree line); nginx = forwarded requests (traffic line)
+    - id: switch
+      kind: device
+      label: "Network switch"
+      tech: "Managed · Layer 2"
+      description: "A 2.5Gbps webUI managed network switch. Model No. HC-SWTGW218AS"
+      check: { ping: 192.168.8.5 }
+      links: [optiplex, workstation, printer]
     - id: optiplex
       kind: host
       label: "Home server"
@@ -161,6 +168,7 @@ snapshot_catalog:
       tech: "Fax · Scanner"
       description: "The printer used in the house."
       check: { ping: 192.168.8.111 }
+
     # --- Edge & networking ---
     - id: cloudflared
       kind: service

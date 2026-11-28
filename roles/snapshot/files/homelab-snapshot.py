@@ -119,6 +119,18 @@ def load_catalog(path):
         host = n.get("host")
         if host and host not in ids:
             raise CatalogError(f"{n['id']}: host '{host}' is not a node id")
+
+    # The map hangs each machine/device under the network node that links to it. Without one
+    # it would float loose at the bottom of the map, so require it ('external' nodes are the roots).
+    kinds = {n["id"]: n["kind"] for n in nodes}
+    network = {"external", "device", "host"}
+    linked = {t for n in nodes if n["kind"] in network for t in n.get("links", []) if kinds.get(t) in network}
+    for n in nodes:
+        if n["kind"] in ("device", "host") and n["id"] not in linked:
+            raise CatalogError(
+                f"{n['id']}: nothing links to it, so the map can't place it. "
+                f"Add '{n['id']}' to its parent's links (e.g. the router or switch)."
+            )
     return cat
 
 

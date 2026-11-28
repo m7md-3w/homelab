@@ -99,17 +99,25 @@ Back up `vault_pass` somewhere safe (a password manager). Without it the vault c
 
 | Stack | UI | Notes |
 |---|---|---|
-| `semaphore` | `http://<server>:3000` | Runs these playbooks from Git. Needs `SEMAPHORE_ADMIN_PASSWORD` and `SEMAPHORE_ACCESS_KEY_ENCRYPTION` set as Portainer env vars. |
+| `semaphore` | `http://<server>:3000` | Runs these playbooks from Git. Needs `.env`; `SEMAPHORE_ACCESS_KEY_ENCRYPTION` must never change (it decrypts the Key Store). |
 | `coroot` | `http://<server>:8081` | Live service map + monitoring. 3-day retention, Prometheus ≤ 1 GB. |
 | `jellyfin` | `http://<server>:8096` | Movies & TV. Config in `~/docker_apps/jellyfin`. |
 | `navidrome` | `http://<server>:4533` | Music. Data in `~/docker_apps/navidrome/data`. |
 | `homeassistant` | `http://<server>:8123` | Host network, privileged. Config in `~/docker_apps/HomeAssistant/config`. |
-| `pihole` | `http://<server>:8080/admin` | LAN DNS. Needs `.env`. Data in `~/docker_apps/pi-hole/etc-pihole`. |
+| `pihole` | `http://<server>:8080/admin` | LAN DNS. Needs `.env`. Data in `~/docker_apps/pi-hole/etc-pihole`. Portainer stack name: `pi-hole`. |
 | `immich` | `http://<server>:2283` | Photos. Needs `.env`. Photos in `/media/ToshibaOneTera/immich`, DB in `~/docker_apps/immich-app/postgres`. Bump both `v3.x.y` tags together, after reading the release notes. |
 | `paperless` | `http://<server>:8010` | Documents. Needs `.env`. **Data in named volumes `paperless_*`** (pinned names). |
 | `seafile` | `http://<server>:580` | Files. Needs `.env`. Data in `~/docker_apps/seafile`. Merged from the official `seafile-server.yml` + `seadoc.yml`. |
 
-Deploy: Portainer → Stacks → Add stack → **Repository** → this repo, `refs/heads/main`, compose path `stacks/<name>/compose.yml`, GitOps polling on. A push to `main` redeploys the stack.
+Deploy: Portainer → Stacks → Add stack → **Repository** → this repo, `refs/heads/main`, compose path `stacks/<name>/compose.yml`, GitOps polling on. A push to `main` redeploys the stack (and kills anything it's running, e.g. a Semaphore task).
+
+**Exception: `portainer`** can't deploy itself, so it's started by hand (see the header of [`stacks/portainer/compose.yml`](stacks/portainer/compose.yml)):
+
+```bash
+ssh <server> 'docker compose -p portainer -f - up -d' < stacks/portainer/compose.yml
+```
+
+All of Portainer's state is in `~/docker_apps/portainer/portainer_data`. Never pin it to an older version than the one running: its database only migrates forward.
 
 Rules for files in `stacks/`:
 - **No passwords in compose files.** Write `${VAR:?}`; the values live in a gitignored `stacks/<name>/.env`, loaded in Portainer (*Load variables from .env file*). A committed `.env.example` lists the names.
@@ -145,4 +153,7 @@ Every hour a systemd timer runs `homelab-snapshot` and writes to `/var/lib/homel
 ## Moving to a new machine
 1. Install Ubuntu Server, then add it to `inventory/hosts.yml` (or change `ansible_host`) and rename/copy `host_vars`.
 2. `bootstrap.yml`, then `site.yml`: users, SSH, firewall, Docker, cloudflared service.
-3. Install Portainer, deploy `stacks/`, restore app stacks and their volumes.
+3. Copy the data: `~/docker_apps/` (every app folder), the `/media/...` drives, and the named volumes `paperless_*` and `semaphore_semaphore_*` (e.g. `docker run --rm -v <vol>:/v alpine tar -C /v -c . > <vol>.tar`).
+4. Start Portainer by hand: `ssh <server> 'docker compose -p portainer -f - up -d' < stacks/portainer/compose.yml`.
+   - With the old `portainer_data` copied over, every stack, environment and env var comes back as it was.
+   - Starting fresh instead: add each stack from `stacks/` (Repository, its `.env`), using the names in the Stacks table so volume names match.

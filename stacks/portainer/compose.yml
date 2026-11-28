@@ -1,0 +1,30 @@
+# Portainer CE: runs every other stack in stacks/.
+# Portainer can't deploy itself, so this one is started by hand, not from Portainer:
+#   docker compose -p portainer -f stacks/portainer/compose.yml up -d
+# (from a clone of this repo; or from your PC: ssh <server> 'docker compose -p portainer -f - up -d' < stacks/portainer/compose.yml)
+#
+# All of Portainer's state (users, environments, stacks and their env vars, settings) is in
+# /home/m7md/docker_apps/portainer/portainer_data. Copy that folder to a new machine to keep it all;
+# without it Portainer starts fresh and each stack is added again from this repo with its .env.
+#
+# UI on https://<server>:9443 (self-signed TLS), LAN-only (host_vars firewall rule "Docker: Portainer").
+# Not published: 9000 (plain HTTP UI) and 8000 (Edge agent tunnel). Your other environments use the
+# normal Agent, which Portainer connects out to.
+# No health check: the image has no shell or HTTP client to run one.
+# Upgrading: bump the tag, then run the command above. Read the release notes first; Portainer
+# migrates its database on startup and keeps a copy in portainer_data/backups.
+
+services:
+  portainer:
+    image: portainer/portainer-ce:2.45.3   # never go back a version: the database only migrates forward
+    container_name: portainer
+    restart: always
+    ports:
+      - "9443:9443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /home/m7md/docker_apps/portainer/portainer_data:/data
+
+networks:
+  default:
+    name: portainer_network

@@ -35,6 +35,13 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}   # empty = no password (Redis is only on seafile-net)
     networks:
       - seafile-net
+    healthcheck:
+      # With an empty password redis-cli prints an AUTH warning but still gets PONG.
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping 2>&1 | grep -q PONG"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   seafile:
     image: seafileltd/seafile-mc:13.0.28
@@ -112,6 +119,13 @@ services:
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?set in stacks/seafile/.env}
       NON_ROOT: "false"
       SEAHUB_SERVICE_URL: http://seafile
+    healthcheck:
+      # :80 is its built-in nginx, :7070 the SeaDoc server behind it.
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:80/ && curl -fsS -o /dev/null http://localhost:7070/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     depends_on:
       db:
         condition: service_healthy

@@ -1,5 +1,5 @@
 # Pi-hole: network-wide DNS and ad blocking.
-# Deploy in Portainer → Stacks → Add stack → Repository, name "pihole", path stacks/pihole/compose.yml.
+# Deploy in Portainer → Stacks → Add stack → Repository, name "pi-hole", path stacks/pihole/compose.yml.
 # Env vars: load stacks/pihole/.env (see .env.example) with "Load variables from .env file".
 # Its settings, lists and query history stay in /home/m7md/docker_apps/pi-hole/etc-pihole.
 # Ports are LAN-only (host_vars firewall rules "Docker: Pi-hole …").

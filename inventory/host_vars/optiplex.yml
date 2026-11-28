@@ -196,7 +196,7 @@ snapshot_catalog:
       label: "Network-wide DNS & ad blocking"
       tech: "Pi-hole"
       description: "Filters ads and trackers for every device on the network."
-      check: { project: pihole }
+      check: { project: pi-hole }
     - id: ddclient
       kind: service
       host: optiplex

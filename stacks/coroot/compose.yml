@@ -32,6 +32,12 @@ services:
     depends_on:
       clickhouse: { condition: service_healthy }
       prometheus: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     logging: *logging
 
   node-agent:
@@ -48,6 +54,13 @@ services:
       - "--collector-endpoint=http://coroot:8080"
       - "--cgroupfs-root=/host/sys/fs/cgroup"
       - "--wal-dir=/data"
+    healthcheck:
+      # Only /metrics answers, and it's heavy, so just check that the port accepts connections.
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/10300"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     logging: *logging
 
   cluster-agent:
@@ -59,6 +72,12 @@ services:
       - "--coroot-url=http://coroot:8080"
       - "--metrics-scrape-interval=15s"
       - "--metrics-wal-dir=/data"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:10301/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     depends_on: [coroot]
     logging: *logging
 

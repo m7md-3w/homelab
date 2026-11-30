@@ -1,0 +1,7 @@
+# Users that deploy apps with Docker, driven by Semaphore. No sudo: the docker group is all they get.
+# Fill per machine in host_vars/<host>.yml. Fields:
+#   name     the user
+#   pubkey   the public half of the SSH key Semaphore holds for this user (a public key, not a secret)
+#   from     where that key may log in from (default: this machine only, which is where Semaphore runs)
+#   dirs     folders the user owns, e.g. an app's stack folder
+deploy_users: []

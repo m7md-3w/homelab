@@ -89,6 +89,7 @@ Back up `vault_pass` somewhere safe (a password manager). Without it the vault c
 | base | packages, auto security updates, optional SSH hardening, timezone | — |
 | firewall | ufw rules from Git, default deny inbound, drift report | extra live rules (reported only) |
 | docker | installs Docker Engine **only if missing** | an existing install, daemon config |
+| deploy_user | users that apps are deployed as: docker group, own folders, a key usable only from this machine, no sudo | the apps themselves |
 | cloudflared | keeps the service enabled and running | its config and token |
 | tailscale | installs and joins the tailnet | — |
 | snapshot | hourly snapshot of what runs here → `full.json` (private) + `public.json` (CV map) | everything not in the catalog |

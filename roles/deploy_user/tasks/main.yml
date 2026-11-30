@@ -1,0 +1,35 @@
+# Creates the users apps are deployed as (e.g. dashbot's deploy playbook). They get Docker and their own
+# folders, nothing else: no sudo, no password (key login only), and a key that only works from `from`.
+# Note: the docker group is close to root on this machine. What this buys is no sudo, no shared personal
+# login, and a key that is useless if it leaks off the server.
+
+- name: Deploy users
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    shell: /bin/bash
+    groups: [docker]
+    append: true
+    create_home: true
+    state: present
+  loop: "{{ deploy_users }}"
+  loop_control: { label: "{{ item.name }}" }
+
+- name: Their SSH key, usable only from the given addresses
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item.pubkey }}"
+    key_options: 'from="{{ item.from | default("127.0.0.1,::1") }}",no-agent-forwarding,no-X11-forwarding'
+    exclusive: true
+    state: present
+  loop: "{{ deploy_users }}"
+  loop_control: { label: "{{ item.name }}" }
+
+- name: The folders they own
+  ansible.builtin.file:
+    path: "{{ item.1 }}"
+    state: directory
+    owner: "{{ item.0.name }}"
+    group: "{{ item.0.name }}"
+    mode: "0750"
+  loop: "{{ deploy_users | subelements('dirs', skip_missing=True) }}"
+  loop_control: { label: "{{ item.0.name }}: {{ item.1 }}" }

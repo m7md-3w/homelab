@@ -17,6 +17,11 @@
   roles:
     - { role: docker, tags: [docker] }
 
+- name: Deploy users (apps that Semaphore deploys)
+  hosts: docker_hosts
+  roles:
+    - { role: deploy_user, tags: [deploy_user] }
+
 - name: Cloudflare tunnel
   hosts: edge
   roles:

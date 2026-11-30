@@ -111,6 +111,14 @@ firewall_rules_removed:
   - { port: 11103 }             # container is bound to 127.0.0.1 anyway
   - { port: 48010, proto: udp } # covered by the 48010 tcp+udp rule
 
+# --- Deploy users (roles/deploy_user) ---
+# dashbot (its own repo, deploy/README.md) is deployed by Semaphore as `deploy`, into /srv/dashbot.
+# Uncomment once the key exists: ssh-keygen -t ed25519 -f ~/.ssh/semaphore_deploy -C semaphore-deploy -N ''
+deploy_users:
+  - name: deploy
+    pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII4ruCBnTYSKWB3MRZzrI9/4ZS1R3fRLiY+TDOnhNtMh semaphore-deploy"   # contents of ~/.ssh/semaphore_deploy.pub
+    dirs: [/srv/dashbot]
+
 # --- Homelab snapshot: the public map (roles/snapshot) ---
 # OPT-IN: only nodes listed here appear in public.json. A new container never shows up
 # on its own. Run the snapshot and look at `unlisted_containers` in full.json to see

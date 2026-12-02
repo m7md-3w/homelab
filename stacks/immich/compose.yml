@@ -11,7 +11,13 @@ services:
     image: ghcr.io/immich-app/immich-server:v3.3.6
     restart: always
     volumes:
-      - /media/ToshibaOneTera/immich:/data
+      # Fail to start instead of letting Docker create an empty folder on the system disk
+      # when the Toshiba USB drive is not mounted (it has dropped off USB before).
+      - type: bind
+        source: /media/ToshibaOneTera/immich
+        target: /data
+        bind:
+          create_host_path: false
       - /etc/localtime:/etc/localtime:ro
     environment:
       DB_PASSWORD: ${DB_PASSWORD:?set in stacks/immich/.env}

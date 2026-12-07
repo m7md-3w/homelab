@@ -64,6 +64,7 @@ firewall_rules:
   - { port: 2283, proto: tcp, from: lan,           comment: "Docker: Immich" }
   - { port: 580,  proto: tcp, from: lan,           comment: "Docker: Seafile" }
   - { port: 8081, proto: tcp, from: lan,           comment: "Docker: Coroot" }
+  - { port: 3030, proto: tcp, from: lan,           comment: "Docker: Grafana" }
 
   # --- Homelab tooling (stacks/ in this repo) ---
   - { port: 3000, proto: tcp, from: lan,           comment: "Semaphore UI (host network)" }
@@ -118,6 +119,13 @@ deploy_users:
   - name: deploy
     pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAII4ruCBnTYSKWB3MRZzrI9/4ZS1R3fRLiY+TDOnhNtMh semaphore-deploy"   # contents of ~/.ssh/semaphore_deploy.pub
     dirs: [/srv/dashbot]
+
+# --- Monitoring (roles/monitoring, for stacks/monitoring) ---
+# Network `monitoring` and /srv/monitoring/dashboards (the defaults). One dashboards folder per project:
+# homelab's own dashboards, and Dashbot's, written by its deploy playbook as `deploy`.
+monitoring_dashboard_dirs:
+  - { name: homelab, owner: root }
+  - { name: dashbot, owner: deploy }
 
 # --- Homelab snapshot: the public map (roles/snapshot) ---
 # OPT-IN: only nodes listed here appear in public.json. A new container never shows up

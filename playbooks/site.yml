@@ -22,6 +22,12 @@
   roles:
     - { role: deploy_user, tags: [deploy_user] }
 
+# After deploy users: a project's dashboards folder can belong to one.
+- name: Monitoring (what stacks/monitoring needs before it starts)
+  hosts: docker_hosts
+  roles:
+    - { role: monitoring, tags: [monitoring] }
+
 - name: Cloudflare tunnel
   hosts: edge
   roles:

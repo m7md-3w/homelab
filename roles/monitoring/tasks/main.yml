@@ -1,0 +1,34 @@
+# Makes what stacks/monitoring needs before it starts: the shared network and the dashboards folder.
+# The stack itself is deployed by Portainer, like the others.
+
+- name: Is the monitoring network there?
+  ansible.builtin.command: docker network inspect {{ monitoring_network }}
+  register: monitoring_network_inspect
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+# A plain bridge network, made outside any stack, so no stack owns it and any can join it whichever starts first.
+- name: Monitoring network
+  ansible.builtin.command: docker network create {{ monitoring_network }}
+  when: monitoring_network_inspect.rc != 0
+  changed_when: true
+
+# Readable by everyone: Grafana runs as its own user (472) and only reads.
+- name: Dashboards folder
+  ansible.builtin.file:
+    path: "{{ monitoring_dashboards_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: A dashboards folder per project, owned by who writes it
+  ansible.builtin.file:
+    path: "{{ monitoring_dashboards_dir }}/{{ item.name }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "0755"
+  loop: "{{ monitoring_dashboard_dirs }}"
+  loop_control: { label: "{{ item.name }} ({{ item.owner }})" }

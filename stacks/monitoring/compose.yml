@@ -1,0 +1,148 @@
+# Monitoring: Prometheus (numbers over time) and Grafana (dashboards, later alerts). Watches Dashbot first, and any
+# other service here. Plan: dashbot repo, docs/plans/requests/plan.md (this is its Phase 3). Replaces Coroot later
+# (its Phase 9).
+#
+# Before the first deploy, run Ansible once: it makes the shared `monitoring` Docker network and the dashboards
+# folder this file needs (roles/monitoring):
+#   ansible-playbook playbooks/site.yml --tags monitoring
+# Deploy in Portainer → Stacks → Add stack → Repository, name "monitoring", path stacks/monitoring/compose.yml.
+# Env vars: load stacks/monitoring/.env (see .env.example) with "Load variables from .env file".
+#
+#   - Grafana on :3030 (3000 is Semaphore), LAN only (host_vars firewall rule "Docker: Grafana").
+#   - Prometheus is not published: Grafana reads it inside the stack. Open Grafana → Explore to query it.
+#   - Prometheus keeps 90 days, or 8 GB, whichever comes first (prometheus.yml below).
+#   - Config files are written inline (configs: below), since Portainer CE can't mount files from the repo.
+#     Inside them, write $ as $$: compose fills in ${...} even there.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+    configs:
+      - source: prometheus_config
+        target: /etc/prometheus/prometheus.yml
+    volumes:
+      - prometheus_data:/prometheus
+    # default: Grafana reaches it. monitoring: the services it reads (Dashbot and others join that network).
+    networks: [default, monitoring]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    restart: unless-stopped
+    depends_on:
+      prometheus: { condition: service_healthy }
+    ports:
+      - "3030:3000"
+    environment:
+      # Only read the first time Grafana starts (an empty grafana_data). Later: change it in Grafana, or
+      # docker exec <container> grafana cli admin reset-admin-password <new>
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in stacks/monitoring/.env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      # No usage reports to Grafana Labs, and no calls out to check for new versions.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    configs:
+      - source: grafana_datasources
+        target: /etc/grafana/provisioning/datasources/prometheus.yml
+      - source: grafana_dashboards
+        target: /etc/grafana/provisioning/dashboards/files.yml
+    volumes:
+      - grafana_data:/var/lib/grafana
+      # Dashboards kept as files, one folder per project (roles/monitoring makes it; Dashbot's deploy writes its own).
+      # Fail to start instead of letting Docker create an empty folder when Ansible hasn't run yet.
+      - type: bind
+        source: /srv/monitoring/dashboards
+        target: /etc/grafana/dashboards
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
+networks:
+  # Made by Ansible (roles/monitoring), so any stack can join it, whichever starts first.
+  monitoring:
+    external: true
+    name: monitoring
+
+volumes:
+  # Names pinned, so another Portainer stack name can't point this stack at new, empty volumes.
+  prometheus_data:
+    name: monitoring_prometheus_data
+  grafana_data:
+    name: monitoring_grafana_data
+
+configs:
+  prometheus_config:
+    content: |
+      global:
+        # 30 s, not the usual 15 s: half the disk for 90 days, still fine for p95 over 5 minutes.
+        scrape_interval: 30s
+        evaluation_interval: 30s
+
+      storage:
+        tsdb:
+          # Whichever comes first. The size counts blocks only; keep it well under the disk's free space.
+          retention:
+            time: 90d
+            size: 8GB
+
+      scrape_configs:
+        - job_name: prometheus
+          static_configs:
+            - targets: ["localhost:9090"]
+        - job_name: grafana
+          static_configs:
+            - targets: ["grafana:3000"]
+
+  grafana_datasources:
+    content: |
+      apiVersion: 1
+      prune: true
+      datasources:
+        - name: Prometheus
+          uid: prometheus
+          type: prometheus
+          access: proxy
+          url: http://prometheus:9090
+          isDefault: true
+          editable: false
+          jsonData:
+            httpMethod: POST
+            prometheusType: Prometheus
+            # Same as scrape_interval above, so rate() windows are never shorter than two scrapes.
+            timeInterval: 30s
+
+  grafana_dashboards:
+    content: |
+      apiVersion: 1
+      providers:
+        - name: files
+          type: file
+          # Each folder under the dashboards folder (homelab/, dashbot/) is a folder in Grafana.
+          options:
+            path: /etc/grafana/dashboards
+            foldersFromFilesStructure: true
+          # Edit the files, not the dashboards in Grafana: a change made there is refused.
+          allowUiUpdates: false
+          updateIntervalSeconds: 30

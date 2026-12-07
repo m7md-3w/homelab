@@ -90,6 +90,7 @@ Back up `vault_pass` somewhere safe (a password manager). Without it the vault c
 | firewall | ufw rules from Git, default deny inbound, drift report | extra live rules (reported only) |
 | docker | installs Docker Engine **only if missing** | an existing install, daemon config |
 | deploy_user | users that apps are deployed as: docker group, own folders, a key usable only from this machine, no sudo | the apps themselves |
+| monitoring | what `stacks/monitoring` needs first: the shared `monitoring` Docker network, the dashboards folder (`/srv/monitoring/dashboards`, one subfolder per project and its owner) | the stack itself (Portainer) |
 | cloudflared | keeps the service enabled and running | its config and token |
 | tailscale | installs and joins the tailnet | — |
 | snapshot | hourly snapshot of what runs here → `full.json` (private) + `public.json` (CV map) | everything not in the catalog |
@@ -101,7 +102,8 @@ Back up `vault_pass` somewhere safe (a password manager). Without it the vault c
 | Stack | UI | Notes |
 |---|---|---|
 | `semaphore` | `http://<server>:3000` | Runs these playbooks from Git. Needs `.env`; `SEMAPHORE_ACCESS_KEY_ENCRYPTION` must never change (it decrypts the Key Store). |
-| `coroot` | `http://<server>:8081` | Live service map + monitoring. 3-day retention, Prometheus ≤ 1 GB. |
+| `monitoring` | `http://<server>:3030` (Grafana) | Prometheus + Grafana, for Dashbot and the rest of the homelab. Needs `.env`, and `--tags monitoring` applied once before the first deploy (the network and the dashboards folder). Prometheus keeps 90 days or 8 GB, not published (query it in Grafana → Explore). A stack Prometheus should read joins the external network `monitoring`. Dashboards are files in `/srv/monitoring/dashboards/<project>/`, read-only in Grafana. |
+| `coroot` | `http://<server>:8081` | Live service map + monitoring. 3-day retention, Prometheus ≤ 1 GB. Replaced by `monitoring` once it shows containers and logs. |
 | `jellyfin` | `http://<server>:8096` | Movies & TV. Config in `~/docker_apps/jellyfin`. |
 | `navidrome` | `http://<server>:4533` | Music. Data in `~/docker_apps/navidrome/data`. |
 | `homeassistant` | `http://<server>:8123` | Host network, privileged. Config in `~/docker_apps/HomeAssistant/config`. |

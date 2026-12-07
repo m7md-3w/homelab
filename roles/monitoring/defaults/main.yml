@@ -1,0 +1,11 @@
+# What stacks/monitoring needs from the machine before its first deploy. Fill per machine in host_vars/<host>.yml.
+
+# The Docker network Prometheus reads services on. A stack that wants to be read joins it as an external network.
+monitoring_network: monitoring
+
+# Dashboards kept as files. Grafana mounts this folder read-only; each folder under it is a folder in Grafana.
+monitoring_dashboards_dir: /srv/monitoring/dashboards
+
+# One folder per project, owned by whoever writes its dashboards, e.g. an app's deploy user:
+#   - { name: dashbot, owner: deploy }
+monitoring_dashboard_dirs: []

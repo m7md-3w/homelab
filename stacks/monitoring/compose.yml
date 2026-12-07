@@ -13,6 +13,8 @@
 #   - Prometheus keeps 90 days, or 8 GB, whichever comes first (prometheus.yml below).
 #   - node-exporter (the machine) and cadvisor (every container, from the outside) feed the homelab dashboards.
 #     Apps' own exporters (a database, a Redis) come with the app's own stack, on its <project>-metrics network.
+#   - Logs: Alloy ships the logs of our own stacks only (LOGS_PROJECTS) to Loki, which keeps them 42 days. Stacks
+#     maintained by others are never read. Search them in Grafana → Explore → Loki.
 #   - Config files are written inline (configs: below), since Portainer CE can't mount files from the repo.
 #     Inside them, write $ as $$: compose fills in ${...} even there.
 
@@ -88,6 +90,43 @@ services:
       start_period: 30s
     logging: *logging
 
+  # Logs, kept 42 days (retention below; without it Loki keeps everything). Not published: Grafana and Alloy reach it
+  # inside the stack. Its data is small (well under 1 GB for 42 days, measured 07/12/2026), so a named volume.
+  loki:
+    image: grafana/loki:3.7.11
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/config.yml"]
+    configs:
+      - source: loki_config
+        target: /etc/loki/config.yml
+    volumes:
+      - loki_data:/loki
+    logging: *logging
+
+  # Reads the logs of our own stacks from Docker and sends them to Loki, with a last safety net: anything shaped
+  # like a Discord id or an IP address is blanked before it leaves (the apps already leave them out). Reads Docker's
+  # socket, read-only. Its read positions live in alloy_data, so a restart doesn't send a log twice.
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    depends_on: [loki]
+    command:
+      - "run"
+      - "--server.http.listen-addr=0.0.0.0:12345"
+      - "--storage.path=/var/lib/alloy/data"
+      - "--disable-reporting"
+      - "/etc/alloy/config.alloy"
+    environment:
+      # The compose projects whose logs are shipped, as one regular expression. Ours only (Dashbot's plan, Phase 8).
+      LOGS_PROJECTS: ${LOGS_PROJECTS:-dashbot|dashbot-staging|monitoring}
+    configs:
+      - source: alloy_config
+        target: /etc/alloy/config.alloy
+    volumes:
+      - alloy_data:/var/lib/alloy/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    logging: *logging
+
   # The machine: CPU, memory, disks, network, load. On the host's network and process list, so its numbers are the
   # machine's and not a container's. Listens on :9100, which only Docker's networks may reach (host_vars firewall rule
   # "node_exporter from Docker networks"); it has no login, so keep it off the LAN.
@@ -150,6 +189,10 @@ volumes:
     name: monitoring_prometheus_data
   grafana_data:
     name: monitoring_grafana_data
+  loki_data:
+    name: monitoring_loki_data
+  alloy_data:
+    name: monitoring_alloy_data
 
 configs:
   prometheus_config:
@@ -173,6 +216,13 @@ configs:
         - job_name: grafana
           static_configs:
             - targets: ["grafana:3000"]
+        # The log pipeline's own numbers: lines received, sent, dropped by Loki's limits.
+        - job_name: loki
+          static_configs:
+            - targets: ["loki:3100"]
+        - job_name: alloy
+          static_configs:
+            - targets: ["alloy:12345"]
 
         # The machine and its containers (dashboards in stacks/monitoring/dashboards, copied by roles/monitoring).
         - job_name: node
@@ -234,6 +284,14 @@ configs:
             prometheusType: Prometheus
             # Same as scrape_interval above, so rate() windows are never shorter than two scrapes.
             timeInterval: 30s
+        - name: Loki
+          uid: loki
+          type: loki
+          access: proxy
+          url: http://loki:3100
+          editable: false
+          jsonData:
+            maxLines: 1000
 
   grafana_dashboards:
     content: |
@@ -248,3 +306,116 @@ configs:
           # Edit the files, not the dashboards in Grafana: a change made there is refused.
           allowUiUpdates: false
           updateIntervalSeconds: 30
+
+  loki_config:
+    content: |
+      auth_enabled: false
+
+      server:
+        http_listen_port: 3100
+        log_level: warn
+
+      common:
+        instance_addr: 127.0.0.1
+        path_prefix: /loki
+        replication_factor: 1
+        ring:
+          kvstore:
+            store: inmemory
+        storage:
+          filesystem:
+            chunks_directory: /loki/chunks
+            rules_directory: /loki/rules
+
+      schema_config:
+        configs:
+          - from: 2026-12-01
+            store: tsdb
+            object_store: filesystem
+            schema: v13
+            index:
+              prefix: index_
+              period: 24h
+
+      limits_config:
+        # 42 days (R5). Deleted by the compactor below, once a day, a couple of hours after a day passes 42 days.
+        retention_period: 1008h
+        max_query_lookback: 1008h
+        # A crash loop can't fill the disk: one container's stream is capped, and so is everything together.
+        per_stream_rate_limit: 512KB
+        per_stream_rate_limit_burst: 2MB
+        ingestion_rate_mb: 2
+        ingestion_burst_size_mb: 4
+        reject_old_samples: true
+        reject_old_samples_max_age: 168h
+
+      compactor:
+        working_directory: /loki/compactor
+        retention_enabled: true
+        delete_request_store: filesystem
+
+      analytics:
+        reporting_enabled: false
+
+  alloy_config:
+    content: |
+      // Our own stacks' containers only (LOGS_PROJECTS): the others are never read.
+      discovery.docker "containers" {
+        host = "unix:///var/run/docker.sock"
+      }
+
+      discovery.relabel "own_stacks" {
+        targets = discovery.docker.containers.targets
+
+        rule {
+          source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+          regex         = sys.env("LOGS_PROJECTS")
+          action        = "keep"
+        }
+        rule {
+          source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+          target_label  = "project"
+        }
+        rule {
+          source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+          target_label  = "service"
+        }
+        rule {
+          source_labels = ["__meta_docker_container_name"]
+          regex         = "/(.*)"
+          target_label  = "container"
+        }
+      }
+
+      loki.source.docker "own_stacks" {
+        host       = "unix:///var/run/docker.sock"
+        targets    = discovery.relabel.own_stacks.output
+        labels     = {}
+        forward_to = [loki.process.redact.receiver]
+      }
+
+      // The last safety net: the apps already leave these out of their logs.
+      loki.process "redact" {
+        // A Discord id: 17 to 20 digits.
+        stage.replace {
+          expression = `\b([0-9]{17,20})\b`
+          replace    = "<id>"
+        }
+        // An IPv4 address.
+        stage.replace {
+          expression = `\b((?:[0-9]{1,3}\.){3}[0-9]{1,3})\b`
+          replace    = "<ip>"
+        }
+        // An IPv6 address: eight groups, or a shortened one with "::".
+        stage.replace {
+          expression = `\b((?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,6}:(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,5})?)`
+          replace    = "<ip>"
+        }
+        forward_to = [loki.write.loki.receiver]
+      }
+
+      loki.write "loki" {
+        endpoint {
+          url = "http://loki:3100/loki/api/v1/push"
+        }
+      }

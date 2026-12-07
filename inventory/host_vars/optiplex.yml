@@ -65,7 +65,6 @@ firewall_rules:
   - { port: 4533, proto: tcp, from: lan,           comment: "Docker: Navidrome" }
   - { port: 2283, proto: tcp, from: lan,           comment: "Docker: Immich" }
   - { port: 580,  proto: tcp, from: lan,           comment: "Docker: Seafile" }
-  - { port: 8081, proto: tcp, from: lan,           comment: "Docker: Coroot" }
   - { port: 3030, proto: tcp, from: lan,           comment: "Docker: Grafana" }
 
   # --- Homelab tooling (stacks/ in this repo) ---
@@ -113,6 +112,9 @@ firewall_rules_removed:
   - { port: 51212 }
   - { port: 11103 }             # container is bound to 127.0.0.1 anyway
   - { port: 48010, proto: udp } # covered by the 48010 tcp+udp rule
+
+  # Coroot, replaced by stacks/monitoring (Dashbot's Requests plan, Phase 9, 08/12/2026).
+  - { port: 8081, proto: tcp, from: lan }
 
 # --- Deploy users (roles/deploy_user) ---
 # dashbot (its own repo, deploy/README.md) is deployed by Semaphore as `deploy`, into /srv/dashbot.
@@ -309,14 +311,15 @@ snapshot_catalog:
       description: "Server config lives in Git; a nightly run checks for drift."
       check: { project: semaphore }
       links: [optiplex]
-    - id: coroot
+    - id: monitoring
       kind: service
       host: optiplex
       category: "Operations"
-      label: "Monitoring & service map"
-      tech: "Coroot (eBPF, Prometheus, ClickHouse)"
-      description: "Live metrics, logs and dependency map, kept 3 days."
-      check: { project: coroot }
+      label: "Monitoring, dashboards & logs"
+      tech: "Prometheus, Grafana, Loki"
+      description: "Every service's resources and restarts; our own apps' request times, errors and logs, kept without names."
+      check: { project: monitoring }
+      links: [dashbot]
     # Off the public map on purpose: Portainer (admin UI), dashbot (TODO: describe it, then
     # uncomment). Template:
     - id: dashbot

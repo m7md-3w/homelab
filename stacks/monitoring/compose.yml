@@ -1,6 +1,6 @@
 # Monitoring: Prometheus (numbers over time) and Grafana (dashboards, later alerts). Watches Dashbot first, and any
-# other service here. Plan: dashbot repo, docs/plans/requests/plan.md (this is its Phase 3). Replaces Coroot later
-# (its Phase 9).
+# other service here. Plan: dashbot repo, docs/plans/requests/plan.md (this is its Phase 3). Replaced Coroot on
+# 08/12/2026 (its Phase 9).
 #
 # Before the first deploy, run Ansible once: it makes the shared `monitoring` Docker network and the dashboards
 # folder this file needs (roles/monitoring):

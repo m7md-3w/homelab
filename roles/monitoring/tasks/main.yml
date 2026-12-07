@@ -38,3 +38,14 @@
     mode: "0755"
   loop: "{{ monitoring_dashboard_dirs }}"
   loop_control: { label: "{{ item.name }} ({{ item.owner }})" }
+
+# The homelab's own dashboards (stacks/monitoring/dashboards: the machine, the containers), kept in this repo.
+# Folders 0755 and files 0644 (the symbolic mode), so Grafana's user can read them. A dashboard deleted from the repo
+# stays on the machine until it's deleted there too.
+- name: The homelab's dashboards
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../stacks/monitoring/dashboards/"
+    dest: "{{ monitoring_dashboards_dir }}/homelab/"
+    owner: root
+    group: root
+    mode: "u=rwX,g=rX,o=rX"

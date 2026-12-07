@@ -47,6 +47,8 @@ firewall_rules:
   # Containers reaching MariaDB on the host come from Docker bridges (172.17-172.25 on this box).
   # Drop this rule if no container uses the host's MariaDB.
   - { port: 3306, proto: tcp, from: 172.16.0.0/12, comment: "MariaDB from Docker networks" }
+  # Prometheus (stacks/monitoring) reads the machine's numbers from node-exporter, which runs on the host's network.
+  - { port: 9100, proto: tcp, from: 172.16.0.0/12, comment: "node_exporter from Docker networks" }
 
   # --- Docker-published containers (LAN only) ---
   # IPv4: Docker skips ufw; the Docker guard below enforces LAN-only instead.

@@ -11,6 +11,8 @@
 #   - Grafana on :3030 (3000 is Semaphore), LAN only (host_vars firewall rule "Docker: Grafana").
 #   - Prometheus is not published: Grafana reads it inside the stack. Open Grafana → Explore to query it.
 #   - Prometheus keeps 90 days, or 8 GB, whichever comes first (prometheus.yml below).
+#   - node-exporter (the machine) and cadvisor (every container, from the outside) feed the homelab dashboards.
+#     Apps' own exporters (a database, a Redis) come with the app's own stack, on its <project>-metrics network.
 #   - Config files are written inline (configs: below), since Portainer CE can't mount files from the repo.
 #     Inside them, write $ as $$: compose fills in ${...} even there.
 
@@ -37,6 +39,8 @@ services:
       - prometheus_data:/prometheus
     # default: Grafana reaches it. The others: the services it reads, by container name (roles/monitoring makes them).
     networks: [default, monitoring, dashbot-metrics, dashbot-staging-metrics]
+    # node-exporter runs on the host's network; this name reaches the host from inside the container.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
       interval: 30s
@@ -84,6 +88,48 @@ services:
       start_period: 30s
     logging: *logging
 
+  # The machine: CPU, memory, disks, network, load. On the host's network and process list, so its numbers are the
+  # machine's and not a container's. Listens on :9100, which only Docker's networks may reach (host_vars firewall rule
+  # "node_exporter from Docker networks"); it has no login, so keep it off the LAN.
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    command:
+      - "--path.rootfs=/host"
+      - "--web.listen-address=:9100"
+    volumes:
+      - type: bind
+        source: /
+        target: /host
+        read_only: true
+        bind:
+          propagation: rslave
+    logging: *logging
+
+  # Every container, from the outside: CPU, memory, network, disk reads and writes, restarts. Covers stacks maintained
+  # by others too (Home Assistant, Immich, …) without touching their data. Reads Docker's socket and cgroups, read-only.
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.61.1
+    restart: unless-stopped
+    command:
+      - "--docker_only=true"
+      # Every 30 s, like Prometheus: the default (1 s) costs CPU for numbers nobody reads.
+      - "--housekeeping_interval=30s"
+      # Only the compose project and service become labels: other labels and environment variables may hold secrets.
+      - "--store_container_labels=false"
+      - "--whitelisted_container_labels=com.docker.compose.project,com.docker.compose.service"
+      - "--enable_metrics=cpu,memory,network,diskIO,oom_event"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    devices: [/dev/kmsg]
+    logging: *logging
+
 networks:
   # Made by Ansible (roles/monitoring, the same list in host_vars), so any stack can join them, whichever starts first.
   # monitoring: shared by simple services and exporters. <project>-metrics: one per Dashbot stack, shared only with
@@ -128,6 +174,21 @@ configs:
           static_configs:
             - targets: ["grafana:3000"]
 
+        # The machine and its containers (dashboards in stacks/monitoring/dashboards, copied by roles/monitoring).
+        - job_name: node
+          static_configs:
+            - targets: ["host.docker.internal:9100"]
+              labels: { instance: server }
+        - job_name: cadvisor
+          static_configs:
+            - targets: ["cadvisor:8080"]
+          metric_relabel_configs:
+            # Only real containers: cgroups without a container name (system slices, the root) are the machine's,
+            # which node-exporter already covers.
+            - source_labels: [__name__, name]
+              regex: "container_.*;"
+              action: drop
+
         # Dashbot (its repo: docs/plans/requests/plan.md). Each stack on its own network, read by container name.
         # A stack that isn't deployed with docker-compose.monitoring.yml yet shows as down (up = 0).
         - job_name: dashbot-backend
@@ -141,6 +202,19 @@ configs:
             - targets: ["dashbot-gateway:9180"]
               labels: { env: production }
             - targets: ["dashbot-staging-gateway:9180"]
+              labels: { env: staging }
+        # Each stack's own database and Redis exporters (Dashbot's docker-compose.monitoring.yml).
+        - job_name: dashbot-postgres
+          static_configs:
+            - targets: ["dashbot-postgres-exporter:9187"]
+              labels: { env: production }
+            - targets: ["dashbot-staging-postgres-exporter:9187"]
+              labels: { env: staging }
+        - job_name: dashbot-redis
+          static_configs:
+            - targets: ["dashbot-redis-exporter:9121"]
+              labels: { env: production }
+            - targets: ["dashbot-staging-redis-exporter:9121"]
               labels: { env: staging }
 
   grafana_datasources:

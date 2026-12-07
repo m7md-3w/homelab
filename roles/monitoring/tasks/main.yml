@@ -1,17 +1,23 @@
-# Makes what stacks/monitoring needs before it starts: the shared network and the dashboards folder.
+# Makes what stacks/monitoring needs before it starts: its networks and the dashboards folder.
 # The stack itself is deployed by Portainer, like the others.
 
-- name: Is the monitoring network there?
-  ansible.builtin.command: docker network inspect {{ monitoring_network }}
+- name: Which monitoring networks are there?
+  ansible.builtin.command:
+    argv: [docker, network, inspect, "{{ item }}"]
+  loop: "{{ monitoring_networks }}"
   register: monitoring_network_inspect
   changed_when: false
   failed_when: false
   check_mode: false
 
-# A plain bridge network, made outside any stack, so no stack owns it and any can join it whichever starts first.
-- name: Monitoring network
-  ansible.builtin.command: docker network create {{ monitoring_network }}
-  when: monitoring_network_inspect.rc != 0
+# Plain bridge networks, made outside any stack, so no stack owns them (a stack's `down` never removes them) and any
+# can join them whichever starts first.
+- name: Monitoring networks
+  ansible.builtin.command:
+    argv: [docker, network, create, "{{ item.item }}"]
+  loop: "{{ monitoring_network_inspect.results }}"
+  loop_control: { label: "{{ item.item }}" }
+  when: item.rc != 0
   changed_when: true
 
 # Readable by everyone: Grafana runs as its own user (472) and only reads.

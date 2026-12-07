@@ -1,7 +1,11 @@
 # What stacks/monitoring needs from the machine before its first deploy. Fill per machine in host_vars/<host>.yml.
 
-# The Docker network Prometheus reads services on. A stack that wants to be read joins it as an external network.
-monitoring_network: monitoring
+# The Docker networks Prometheus reads services on; each joins them as an external network.
+#   monitoring   shared by simple services and exporters.
+#   <project>-metrics   one per stack that runs more than once (production and staging): on a shared network a
+#                service name like `backend` would answer for any of them, so each gets a network of its own.
+# stacks/monitoring/compose.yml lists the same names: a new one goes in both.
+monitoring_networks: [monitoring]
 
 # Dashboards kept as files. Grafana mounts this folder read-only; each folder under it is a folder in Grafana.
 monitoring_dashboards_dir: /srv/monitoring/dashboards

@@ -25,13 +25,18 @@ services:
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
+      # A counter that appears for the first time (the first 502 since Caddy started) would otherwise not count:
+      # rate() and increase() need a value before it. With this, a 0 is recorded at its start time, for the services
+      # that say when each counter started (Go ones like Caddy and Grafana). Checked on 07/12/2026: without it, three
+      # fresh 502s counted 0.
+      - "--enable-feature=created-timestamp-zero-ingestion"
     configs:
       - source: prometheus_config
         target: /etc/prometheus/prometheus.yml
     volumes:
       - prometheus_data:/prometheus
-    # default: Grafana reaches it. monitoring: the services it reads (Dashbot and others join that network).
-    networks: [default, monitoring]
+    # default: Grafana reaches it. The others: the services it reads, by container name (roles/monitoring makes them).
+    networks: [default, monitoring, dashbot-metrics, dashbot-staging-metrics]
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
       interval: 30s
@@ -80,10 +85,18 @@ services:
     logging: *logging
 
 networks:
-  # Made by Ansible (roles/monitoring), so any stack can join it, whichever starts first.
+  # Made by Ansible (roles/monitoring, the same list in host_vars), so any stack can join them, whichever starts first.
+  # monitoring: shared by simple services and exporters. <project>-metrics: one per Dashbot stack, shared only with
+  # Prometheus, so production and staging never see each other's service names.
   monitoring:
     external: true
     name: monitoring
+  dashbot-metrics:
+    external: true
+    name: dashbot-metrics
+  dashbot-staging-metrics:
+    external: true
+    name: dashbot-staging-metrics
 
 volumes:
   # Names pinned, so another Portainer stack name can't point this stack at new, empty volumes.
@@ -114,6 +127,21 @@ configs:
         - job_name: grafana
           static_configs:
             - targets: ["grafana:3000"]
+
+        # Dashbot (its repo: docs/plans/requests/plan.md). Each stack on its own network, read by container name.
+        # A stack that isn't deployed with docker-compose.monitoring.yml yet shows as down (up = 0).
+        - job_name: dashbot-backend
+          static_configs:
+            - targets: ["dashbot-backend:9464"]
+              labels: { env: production }
+            - targets: ["dashbot-staging-backend:9464"]
+              labels: { env: staging }
+        - job_name: dashbot-gateway
+          static_configs:
+            - targets: ["dashbot-gateway:9180"]
+              labels: { env: production }
+            - targets: ["dashbot-staging-gateway:9180"]
+              labels: { env: staging }
 
   grafana_datasources:
     content: |

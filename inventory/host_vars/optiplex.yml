@@ -121,8 +121,11 @@ deploy_users:
     dirs: [/srv/dashbot]
 
 # --- Monitoring (roles/monitoring, for stacks/monitoring) ---
-# Network `monitoring` and /srv/monitoring/dashboards (the defaults). One dashboards folder per project:
-# homelab's own dashboards, and Dashbot's, written by its deploy playbook as `deploy`.
+# Networks Prometheus reads on: the shared one, and one per Dashbot stack (its docker-compose.monitoring.yml joins
+# <project>-metrics). stacks/monitoring/compose.yml lists the same names.
+monitoring_networks: [monitoring, dashbot-metrics, dashbot-staging-metrics]
+# /srv/monitoring/dashboards (the default). One dashboards folder per project: homelab's own dashboards, and
+# Dashbot's, written by its deploy playbook as `deploy`.
 monitoring_dashboard_dirs:
   - { name: homelab, owner: root }
   - { name: dashbot, owner: deploy }

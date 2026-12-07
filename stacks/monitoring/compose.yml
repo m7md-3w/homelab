@@ -15,6 +15,9 @@
 #     Apps' own exporters (a database, a Redis) come with the app's own stack, on its <project>-metrics network.
 #   - Logs: Alloy ships the logs of our own stacks only (LOGS_PROJECTS) to Loki, which keeps them 42 days. Stacks
 #     maintained by others are never read. Search them in Grafana → Explore → Loki.
+#   - Alerts: Grafana sends them to two Discord channels (DISCORD_WEBHOOK_HOMELAB, DISCORD_WEBHOOK_DASHBOT in the
+#     .env), routed by each alert's "channel" label; the rules are grafana_alerting below. The blackbox exporter loads
+#     the public sites every minute, as a visitor would.
 #   - Config files are written inline (configs: below), since Portainer CE can't mount files from the repo.
 #     Inside them, write $ as $$: compose fills in ${...} even there.
 
@@ -72,6 +75,8 @@ services:
         target: /etc/grafana/provisioning/datasources/prometheus.yml
       - source: grafana_dashboards
         target: /etc/grafana/provisioning/dashboards/files.yml
+      - source: grafana_alerting
+        target: /etc/grafana/provisioning/alerting/alerting.yml
     volumes:
       - grafana_data:/var/lib/grafana
       # Dashboards kept as files, one folder per project (roles/monitoring makes it; Dashbot's deploy writes its own).
@@ -125,6 +130,18 @@ services:
     volumes:
       - alloy_data:/var/lib/alloy/data
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    logging: *logging
+
+  # Uptime as a visitor sees it: Prometheus has it load each public site every minute, through Cloudflare and the
+  # tunnel (the sites are in the "blackbox" job below). Catches what no service sees about itself: the tunnel,
+  # Cloudflare, a certificate. Not an outage of the whole server, which takes this check down with it.
+  blackbox:
+    image: prom/blackbox-exporter:v0.30.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/blackbox/config.yml"]
+    configs:
+      - source: blackbox_config
+        target: /etc/blackbox/config.yml
     logging: *logging
 
   # The machine: CPU, memory, disks, network, load. On the host's network and process list, so its numbers are the
@@ -223,6 +240,26 @@ configs:
         - job_name: alloy
           static_configs:
             - targets: ["alloy:12345"]
+
+        # The public sites, loaded every minute by the blackbox exporter. "channel" says which Discord channel hears
+        # about them (grafana_alerting). Staging and Grafana sit behind Cloudflare Access, so they can't be loaded so.
+        - job_name: blackbox
+          scrape_interval: 60s
+          metrics_path: /probe
+          params:
+            module: [http_2xx]
+          static_configs:
+            - targets: ["https://dash.3node.net"]
+              labels: { site: Dashbot, channel: dashbot }
+            - targets: ["https://cv.3node.net"]
+              labels: { site: CV site, channel: homelab }
+          relabel_configs:
+            - source_labels: [__address__]
+              target_label: __param_target
+            - source_labels: [__param_target]
+              target_label: instance
+            - target_label: __address__
+              replacement: blackbox:9115
 
         # The machine and its containers (dashboards in stacks/monitoring/dashboards, copied by roles/monitoring).
         - job_name: node
@@ -419,3 +456,374 @@ configs:
           url = "http://loki:3100/loki/api/v1/push"
         }
       }
+
+  blackbox_config:
+    content: |
+      modules:
+        http_2xx:
+          prober: http
+          timeout: 10s
+          http:
+            preferred_ip_protocol: ip4
+            fail_if_not_ssl: true
+            follow_redirects: true
+
+  # Alerting, made from dashbot's plan Phase 7 (generated once; edit here). Contact points: one per Discord channel,
+  # the webhook from the .env. Policy: everything to the homelab channel, except alerts labelled channel=dashbot.
+  # Rules: each says which channel (a static label, the site's label, or by the container's compose project).
+  # Texts name no person, address or id. Write {{ .Labels.x }}, never $labels: compose would read the $.
+  grafana_alerting:
+    content: |
+      apiVersion: 1
+      contactPoints:
+      - orgId: 1
+        name: 'Discord: homelab'
+        receivers:
+        - uid: discord-homelab
+          type: discord
+          disableResolveMessage: false
+          settings:
+            url: ${DISCORD_WEBHOOK_HOMELAB:?set it in the monitoring stack's .env}
+            title: '{{ .CommonLabels.alertname }}{{ if eq .Status "resolved" }}: back to normal{{ end }}'
+            message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}✅ {{ .Annotations.fixed }}{{ else }}🔴 {{ .Annotations.summary }}{{ end }}
+
+              {{ end }}'
+      - orgId: 1
+        name: 'Discord: dashbot'
+        receivers:
+        - uid: discord-dashbot
+          type: discord
+          disableResolveMessage: false
+          settings:
+            url: ${DISCORD_WEBHOOK_DASHBOT:?set it in the monitoring stack's .env}
+            title: '{{ .CommonLabels.alertname }}{{ if eq .Status "resolved" }}: back to normal{{ end }}'
+            message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}✅ {{ .Annotations.fixed }}{{ else }}🔴 {{ .Annotations.summary }}{{ end }}
+
+              {{ end }}'
+      policies:
+      - orgId: 1
+        receiver: 'Discord: homelab'
+        group_by:
+        - alertname
+        - channel
+        group_wait: 30s
+        group_interval: 5m
+        repeat_interval: 12h
+        routes:
+        - receiver: 'Discord: dashbot'
+          object_matchers:
+          - - channel
+            - '='
+            - dashbot
+      groups:
+      - orgId: 1
+        name: Dashbot
+        folder: Alerts
+        interval: 1m
+        rules:
+        - uid: dashbot-5xx
+          title: 'Dashbot: server errors'
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: (sum(rate(dashbot_responses_total{env="production", class="5xx"}[5m])) / sum(rate(dashbot_responses_total{env="production"}[5m]))) and on() (sum(increase(dashbot_responses_total{env="production"}[5m])) >= 20)
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: gt
+                  params:
+                  - 0.01
+          noDataState: OK
+          execErrState: KeepLast
+          for: 5m
+          annotations:
+            summary: '{{ humanizePercentage .Values.A.Value }} of the live site''s answers were server errors (5xx) over the last 5 minutes.'
+            fixed: The live site's server errors are back under 1%.
+          labels:
+            channel: dashbot
+        - uid: dashbot-down
+          title: 'Dashbot: a part isn''t answering'
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: up{job=~"dashbot-(backend|gateway|postgres|redis)", env="production"}
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: lt
+                  params:
+                  - 1
+          noDataState: OK
+          execErrState: KeepLast
+          for: 3m
+          annotations:
+            summary: The live site's {{ .Labels.job }} hasn't answered Prometheus for 3 minutes.
+            fixed: The live site's {{ .Labels.job }} answers again.
+          labels:
+            channel: dashbot
+      - orgId: 1
+        name: Sites
+        folder: Alerts
+        interval: 1m
+        rules:
+        - uid: site-down
+          title: Site down
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: probe_success{job="blackbox"}
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: lt
+                  params:
+                  - 1
+          noDataState: OK
+          execErrState: KeepLast
+          for: 3m
+          annotations:
+            summary: '{{ .Labels.site }} hasn''t loaded from the internet for 3 minutes (checked through Cloudflare, every minute).'
+            fixed: '{{ .Labels.site }} loads again.'
+        - uid: site-certificate
+          title: Certificate expiring
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: (probe_ssl_earliest_cert_expiry{job="blackbox"} - time()) / 86400
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: lt
+                  params:
+                  - 14
+          noDataState: OK
+          execErrState: KeepLast
+          for: 1h
+          annotations:
+            summary: '{{ .Labels.site }}''s certificate expires in {{ humanize .Values.A.Value }} days.'
+            fixed: '{{ .Labels.site }}''s certificate was renewed.'
+      - orgId: 1
+        name: Homelab
+        folder: Alerts
+        interval: 1m
+        rules:
+        - uid: disk-full
+          title: Disk nearly full
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: max by (device) (1 - node_filesystem_avail_bytes{job="node", fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs|autofs|fuse.*|cifs|smb3|nfs.*"} / node_filesystem_size_bytes{job="node", fstype!~"tmpfs|ramfs|overlay|squashfs|nsfs|autofs|fuse.*|cifs|smb3|nfs.*"})
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: gt
+                  params:
+                  - 0.9
+          noDataState: OK
+          execErrState: KeepLast
+          for: 15m
+          annotations:
+            summary: Disk {{ .Labels.device }} is {{ humanizePercentage .Values.A.Value }} full.
+            fixed: Disk {{ .Labels.device }} is back under 90% full.
+          labels:
+            channel: homelab
+        - uid: container-restarting
+          title: Container restarting
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: label_replace(label_replace(sum by (name, container_label_com_docker_compose_project) (changes(container_start_time_seconds{job="cadvisor"}[1h])), "channel", "homelab", "name", ".*"), "channel", "dashbot", "container_label_com_docker_compose_project", "dashbot.*")
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: gt
+                  params:
+                  - 3
+          noDataState: OK
+          execErrState: KeepLast
+          for: 1m
+          annotations:
+            summary: '{{ .Labels.name }} restarted {{ .Values.A.Value }} times in the last hour.'
+            fixed: '{{ .Labels.name }} has stopped restarting.'
+        - uid: container-unhealthy
+          title: Container unhealthy
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: label_replace(label_replace(container_health_state{job="cadvisor"} == 0, "channel", "homelab", "name", ".*"), "channel", "dashbot", "container_label_com_docker_compose_project", "dashbot.*")
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: lt
+                  params:
+                  - 1
+          noDataState: OK
+          execErrState: KeepLast
+          for: 5m
+          annotations:
+            summary: '{{ .Labels.name }}''s own health check has failed for 5 minutes.'
+            fixed: '{{ .Labels.name }} is healthy again.'
+        - uid: monitoring-down
+          title: 'Monitoring: a part isn''t answering'
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: up{job=~"node|cadvisor|loki|alloy|blackbox|grafana"}
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: lt
+                  params:
+                  - 1
+          noDataState: OK
+          execErrState: Error
+          for: 5m
+          annotations:
+            summary: Monitoring's {{ .Labels.job }} hasn't answered Prometheus for 5 minutes.
+            fixed: Monitoring's {{ .Labels.job }} answers again.
+          labels:
+            channel: homelab

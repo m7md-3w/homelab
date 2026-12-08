@@ -17,6 +17,7 @@ inventory/host_vars/<host>    per-machine facts, mainly its firewall rules
 roles/                        the logic (generic, no hostnames or ports inside)
 playbooks/bootstrap.yml       run once per new machine
 playbooks/site.yml            everything, safe to run any time
+docs/                         changelogs and keypoints: what changed, and why (docs/README.md)
 ```
 
 Rule of thumb: **changing the infrastructure = editing `inventory/`**. Roles only change when the *way* something is done changes.

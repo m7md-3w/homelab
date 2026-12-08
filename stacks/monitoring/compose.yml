@@ -61,7 +61,7 @@ services:
 
   grafana:
     labels:
-      config.version: "1"  # raise it with every change to its config's text
+      config.version: "2"  # raise it with every change to its config's text
     image: grafana/grafana:13.3.2
     restart: unless-stopped
     depends_on:
@@ -73,6 +73,9 @@ services:
       # docker exec <container> grafana cli admin reset-admin-password <new>
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set in stacks/monitoring/.env}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # The address Grafana's own links use, those in alerts included ("View alert", "Silence"). Without it they point
+      # at localhost. Its tunnel address (behind Cloudflare Access), so they open from anywhere.
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-http://localhost:3030/}
       # No usage reports to Grafana Labs, and no calls out to check for new versions.
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
@@ -503,6 +506,8 @@ configs:
           type: discord
           disableResolveMessage: false
           settings:
+            # The name and picture are the webhook's own, set in Discord (Edit channel → Integrations → Webhooks).
+            use_discord_username: true
             url: ${DISCORD_WEBHOOK_HOMELAB:?set it in the monitoring stack's .env}
             title: '{{ .CommonLabels.alertname }}{{ if eq .Status "resolved" }}: back to normal{{ end }}'
             message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}✅ {{ .Annotations.fixed }}{{ else }}🔴 {{ .Annotations.summary }}{{ end }}
@@ -515,6 +520,8 @@ configs:
           type: discord
           disableResolveMessage: false
           settings:
+            # The name and picture are the webhook's own, set in Discord (Edit channel → Integrations → Webhooks).
+            use_discord_username: true
             url: ${DISCORD_WEBHOOK_DASHBOT:?set it in the monitoring stack's .env}
             title: '{{ .CommonLabels.alertname }}{{ if eq .Status "resolved" }}: back to normal{{ end }}'
             message: '{{ range .Alerts }}{{ if eq .Status "resolved" }}✅ {{ .Annotations.fixed }}{{ else }}🔴 {{ .Annotations.summary }}{{ end }}

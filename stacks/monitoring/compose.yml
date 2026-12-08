@@ -20,6 +20,9 @@
 #     the public sites every minute, as a visitor would.
 #   - Config files are written inline (configs: below), since Portainer CE can't mount files from the repo.
 #     Inside them, write $ as $$: compose fills in ${...} even there.
+#   - Changed a config's text? Raise the "config.version" label of each service that reads it. A change to the text
+#     alone doesn't recreate the container (Portainer's redeploy kept Grafana's old data sources, 08/12/2026); a
+#     changed label does, so the next redeploy picks the new config up by itself.
 
 x-logging: &logging
   driver: json-file
@@ -27,6 +30,8 @@ x-logging: &logging
 
 services:
   prometheus:
+    labels:
+      config.version: "1"  # raise it with every change to its config's text
     image: prom/prometheus:v3.16.0
     restart: unless-stopped
     command:
@@ -55,6 +60,8 @@ services:
     logging: *logging
 
   grafana:
+    labels:
+      config.version: "1"  # raise it with every change to its config's text
     image: grafana/grafana:13.3.2
     restart: unless-stopped
     depends_on:
@@ -98,6 +105,8 @@ services:
   # Logs, kept 42 days (retention below; without it Loki keeps everything). Not published: Grafana and Alloy reach it
   # inside the stack. Its data is small (well under 1 GB for 42 days, measured 07/12/2026), so a named volume.
   loki:
+    labels:
+      config.version: "1"  # raise it with every change to its config's text
     image: grafana/loki:3.7.11
     restart: unless-stopped
     command: ["-config.file=/etc/loki/config.yml"]
@@ -112,6 +121,8 @@ services:
   # like a Discord id or an IP address is blanked before it leaves (the apps already leave them out). Reads Docker's
   # socket, read-only. Its read positions live in alloy_data, so a restart doesn't send a log twice.
   alloy:
+    labels:
+      config.version: "1"  # raise it with every change to its config's text
     image: grafana/alloy:v1.22.0
     restart: unless-stopped
     depends_on: [loki]
@@ -136,6 +147,8 @@ services:
   # tunnel (the sites are in the "blackbox" job below). Catches what no service sees about itself: the tunnel,
   # Cloudflare, a certificate. Not an outage of the whole server, which takes this check down with it.
   blackbox:
+    labels:
+      config.version: "1"  # raise it with every change to its config's text
     image: prom/blackbox-exporter:v0.30.0
     restart: unless-stopped
     command: ["--config.file=/etc/blackbox/config.yml"]
@@ -289,6 +302,13 @@ configs:
             - targets: ["dashbot-gateway:9180"]
               labels: { env: production }
             - targets: ["dashbot-staging-gateway:9180"]
+              labels: { env: staging }
+        # The bots' supervisor: bots by status, the message pipeline (Dashbot's plan, Phase 10).
+        - job_name: dashbot-python
+          static_configs:
+            - targets: ["dashbot-python_app:9466"]
+              labels: { env: production }
+            - targets: ["dashbot-staging-python_app:9466"]
               labels: { env: staging }
         # Each stack's own database and Redis exporters (Dashbot's docker-compose.monitoring.yml).
         - job_name: dashbot-postgres
@@ -559,6 +579,82 @@ configs:
             fixed: The live site's server errors are back under 1%.
           labels:
             channel: dashbot
+        - uid: dashbot-messages-stalled
+          title: 'Dashbot: messages aren''t being written'
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: (time() - dashbot_messages_last_flush_timestamp_seconds{env="production"}) and on(env) (dashbot_messages_queued{env="production"} > 0)
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: gt
+                  params:
+                  - 600
+          noDataState: OK
+          execErrState: KeepLast
+          for: 5m
+          annotations:
+            summary: The live bots' messages are waiting, and none has been written to the database for over 10 minutes.
+            fixed: The live bots' messages are being written again.
+          labels:
+            channel: dashbot
+        - uid: dashbot-messages-growing
+          title: 'Dashbot: the message queue keeps growing'
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: dashbot_messages_queued{env="production"} and on(env) (deriv(dashbot_messages_queued{env="production"}[15m]) > 0)
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: gt
+                  params:
+                  - 1000
+          noDataState: OK
+          execErrState: KeepLast
+          for: 15m
+          annotations:
+            summary: '{{ humanize .Values.A.Value }} of the live bots'' messages are waiting, and the queue has grown for 15 minutes.'
+            fixed: The live bots' message queue is shrinking again.
+          labels:
+            channel: dashbot
         - uid: dashbot-down
           title: 'Dashbot: a part isn''t answering'
           condition: B
@@ -570,7 +666,7 @@ configs:
               to: 0
             model:
               refId: A
-              expr: up{job=~"dashbot-(backend|gateway|postgres|redis)", env="production"}
+              expr: up{job=~"dashbot-(backend|gateway|python|postgres|redis)", env="production"}
               instant: true
               range: false
               intervalMs: 1000

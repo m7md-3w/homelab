@@ -1,0 +1,14 @@
+# Extra disks to format (ext4) and mount. Fill per machine in host_vars/<host>.yml. Fields:
+#   device   the disk, by a name that never changes: /dev/disk/by-id/... (never /dev/sdX, the letters move)
+#   label    the ext4 label (16 characters at most). A disk is only ever formatted if it's completely empty; a disk
+#            that holds ext4 with this label is the one we made, and is mounted as it is. Anything else: refused.
+#   path     where it's mounted. A disk mounted inside another's path is mounted after it (sorted by path).
+#   opts     mount options (default below)
+data_disks: []
+
+# nofail: a missing disk doesn't stop the machine booting (it'd be unreachable over SSH). The empty mount point is made
+# immutable instead, so nothing can write into the system disk by mistake while the disk isn't mounted.
+data_disks_mount_opts: defaults,nofail
+
+# Reserved blocks for root: ext4's default is 5% (10 GB on 200 GB). The apps here run as root anyway.
+data_disks_reserved_percent: 1

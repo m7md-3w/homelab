@@ -59,15 +59,17 @@
     validate: dockerd --validate --config-file=%s
   register: docker_daemon_json
 
+# Also right after a fresh install: nothing runs yet, so a restart stops nothing, and the firewall's assumptions
+# (ip6tables=false) hold from the start instead of from the next reboot.
 - name: Restart Docker to apply daemon config
   ansible.builtin.systemd_service:
     name: docker
     state: restarted
-  when: docker_daemon_json is changed and docker_restart_on_config_change
+  when: docker_daemon_json is changed and (docker_restart_on_config_change or docker_present.rc != 0)
 
 - name: Remind that daemon config is pending
   ansible.builtin.debug:
     msg: >-
       daemon.json changed but Docker was NOT restarted (docker_restart_on_config_change=false).
       It applies at next reboot or `sudo systemctl restart docker` (restarts all containers).
-  when: docker_daemon_json is changed and not docker_restart_on_config_change
+  when: docker_daemon_json is changed and not (docker_restart_on_config_change or docker_present.rc != 0)

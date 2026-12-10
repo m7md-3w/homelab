@@ -5,6 +5,26 @@
     update_cache: true
     cache_valid_time: 3600
 
+# VMs only (KVM guests): lets the hypervisor show the VM's IP, shut it down cleanly and pause disk writes for a
+# consistent backup.
+- name: QEMU guest agent (VMs)
+  ansible.builtin.apt:
+    name: qemu-guest-agent
+    state: present
+  when:
+    - ansible_facts['virtualization_type'] == 'kvm'
+    - ansible_facts['virtualization_role'] == 'guest'
+
+# A static unit: udev starts it when the agent's device is there, so it's started here, not enabled.
+- name: QEMU guest agent running (VMs)
+  ansible.builtin.systemd_service:
+    name: qemu-guest-agent
+    state: started
+  when:
+    - ansible_facts['virtualization_type'] == 'kvm'
+    - ansible_facts['virtualization_role'] == 'guest'
+  ignore_errors: "{{ ansible_check_mode }}"   # not installed yet in a first preview
+
 - name: Set timezone
   community.general.timezone:
     name: "{{ base_timezone }}"

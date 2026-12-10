@@ -1,0 +1,43 @@
+# Formats and mounts the extra disks listed in data_disks. Safe on a disk that already has data: it only formats a
+# disk with nothing on it (no filesystem, no partition table), and stops if it finds anything it didn't make.
+
+# blkid -p reads the disk itself, not a cache. rc 0 = found something, rc 2 = nothing at all.
+- name: What is on each disk?
+  ansible.builtin.command:
+    argv: [blkid, -p, -o, export, "{{ item.device }}"]
+  loop: "{{ data_disks | sort(attribute='path') }}"
+  loop_control: { label: "{{ item.device }}" }
+  register: data_disks_probe
+  changed_when: false
+  failed_when: data_disks_probe.rc not in [0, 2]
+  check_mode: false
+
+- name: Refuse a disk that holds something else
+  ansible.builtin.assert:
+    that: >-
+      item.rc == 2 or (
+        ('TYPE=ext4' in item.stdout_lines) and
+        (('LABEL=' ~ item.item.label) in item.stdout_lines)
+      )
+    fail_msg: >-
+      {{ item.item.device }} already holds something that isn't our ext4 "{{ item.item.label }}":
+      {{ item.stdout_lines | join(', ') }}. Not touching it. Check the device in host_vars, or wipe the disk
+      by hand if it really is spare.
+    quiet: true
+  loop: "{{ data_disks_probe.results }}"
+  loop_control: { label: "{{ item.item.device }}" }
+
+- name: Format the empty ones (ext4)
+  community.general.filesystem:
+    dev: "{{ item.item.device }}"
+    fstype: ext4
+    opts: "-L {{ item.item.label }} -m {{ data_disks_reserved_percent }}"
+  loop: "{{ data_disks_probe.results }}"
+  loop_control: { label: "{{ item.item.device }} ({{ item.item.label }})" }
+  when: item.rc == 2
+
+# One disk at a time, in path order, so a disk mounted inside another's path comes after it.
+- name: Mount each disk
+  ansible.builtin.include_tasks: mount.yml
+  loop: "{{ data_disks | sort(attribute='path') }}"
+  loop_control: { loop_var: disk, label: "{{ disk.path }}" }

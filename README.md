@@ -87,9 +87,10 @@ Back up `vault_pass` somewhere safe (a password manager). Without it the vault c
 
 | Role | Does | Leaves alone |
 |---|---|---|
-| base | packages, auto security updates, optional SSH hardening, timezone | — |
+| base | packages, auto security updates, optional SSH hardening, timezone, `qemu-guest-agent` on VMs | — |
+| data_disks | formats (ext4, only if completely empty) and mounts the extra disks in `data_disks`, by their `/dev/disk/by-id` name; an unmounted mount point is locked (immutable) so nothing lands on the system disk | a disk holding anything it didn't make (refuses) |
 | firewall | ufw rules from Git, default deny inbound, drift report | extra live rules (reported only) |
-| docker | installs Docker Engine **only if missing** | an existing install, daemon config |
+| docker | installs Docker Engine **only if missing**; restarts it for `daemon.json` only right after a fresh install | an existing install, daemon config |
 | deploy_user | users that apps are deployed as: docker group, own folders, a key usable only from this machine, no sudo | the apps themselves |
 | monitoring | what `stacks/monitoring` needs first: its Docker networks (`monitoring_networks`), the dashboards folder (`/srv/monitoring/dashboards`, one subfolder per project and its owner), and the homelab's own dashboards (`stacks/monitoring/dashboards`, copied into `homelab/`) | the stack itself (Portainer) |
 | cloudflared | keeps the service enabled and running | its config and token |

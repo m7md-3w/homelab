@@ -7,6 +7,12 @@
   roles:
     - { role: base, tags: [base] }
 
+# Before Docker and the stacks: the folders they write into must already be their disks.
+- name: Data disks (format once, mount)
+  hosts: servers
+  roles:
+    - { role: data_disks, tags: [data_disks] }
+
 - name: Firewall
   hosts: servers
   roles:
@@ -24,7 +30,7 @@
 
 # After deploy users: a project's dashboards folder can belong to one.
 - name: Monitoring (what stacks/monitoring needs before it starts)
-  hosts: docker_hosts
+  hosts: monitoring_hosts
   roles:
     - { role: monitoring, tags: [monitoring] }
 

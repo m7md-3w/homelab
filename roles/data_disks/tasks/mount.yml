@@ -1,0 +1,35 @@
+# One disk (`disk`): lock its empty mount point, then mount it and write it in /etc/fstab.
+
+- name: "Is {{ disk.path }} mounted?"
+  ansible.builtin.command:
+    argv: [mountpoint, -q, "{{ disk.path }}"]
+  register: data_disks_mounted
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "Lock the empty mount point {{ disk.path }}"
+  when: data_disks_mounted.rc != 0
+  block:
+    - name: "Mount point {{ disk.path }}"
+      ansible.builtin.file:
+        path: "{{ disk.path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    # Immutable: while the disk isn't mounted, nothing can write here, so data can't land on the system disk unseen.
+    # Mounting over it still works; the disk's own files aren't affected.
+    - name: "Make {{ disk.path }} immutable while unmounted"
+      ansible.builtin.command:
+        argv: [chattr, +i, "{{ disk.path }}"]
+      changed_when: true
+
+- name: "Mount {{ disk.device }} at {{ disk.path }}"
+  ansible.posix.mount:
+    src: "{{ disk.device }}"
+    path: "{{ disk.path }}"
+    fstype: ext4
+    opts: "{{ disk.opts | default(data_disks_mount_opts) }}"
+    state: mounted

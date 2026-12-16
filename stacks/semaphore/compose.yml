@@ -24,6 +24,11 @@ services:
       SEMAPHORE_ADMIN_EMAIL: admin@localhost
       SEMAPHORE_ADMIN_PASSWORD: ${SEMAPHORE_ADMIN_PASSWORD:?set in Portainer env vars}
       SEMAPHORE_ACCESS_KEY_ENCRYPTION: ${SEMAPHORE_ACCESS_KEY_ENCRYPTION:?set in Portainer env vars}
+      # Its numbers for Prometheus, at /api/metrics: tasks running, and finished by result. The login is only for that;
+      # stacks/monitoring/.env holds the same password.
+      SEMAPHORE_METRICS_ENABLED: "true"
+      SEMAPHORE_METRICS_USERNAME: prometheus
+      SEMAPHORE_METRICS_PASSWORD: ${SEMAPHORE_METRICS_PASSWORD:?set in Portainer env vars}
       TZ: ${TZ:-UTC}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:3000/api/ping"]

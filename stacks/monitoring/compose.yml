@@ -31,7 +31,7 @@ x-logging: &logging
 services:
   prometheus:
     labels:
-      config.version: "2"  # raise it with every change to its config's text
+      config.version: "3"  # raise it with every change to its config's text
     image: prom/prometheus:v3.16.0
     restart: unless-stopped
     command:
@@ -61,7 +61,7 @@ services:
 
   grafana:
     labels:
-      config.version: "3"  # raise it with every change to its config's text
+      config.version: "4"  # raise it with every change to its config's text
     image: grafana/grafana:13.3.2
     restart: unless-stopped
     depends_on:
@@ -307,6 +307,28 @@ configs:
             - source_labels: [__name__, name]
               regex: "container_.*;"
               action: drop
+
+        # Other people's apps, only the few numbers worth having; none of them reads the app's data. Semaphore and Home
+        # Assistant run on the host's network (firewall rules "... metrics from Docker networks").
+        - job_name: semaphore
+          metrics_path: /api/metrics
+          basic_auth:
+            username: prometheus
+            password: ${SEMAPHORE_METRICS_PASSWORD:?set it in the monitoring stack's .env}
+          static_configs:
+            - targets: ["host.docker.internal:3000"]
+        # The power sensors only: which ones is set in Home Assistant's own configuration.yaml (README, homeassistant).
+        - job_name: homeassistant
+          scrape_interval: 60s
+          metrics_path: /api/prometheus
+          authorization:
+            credentials: ${HOMEASSISTANT_TOKEN:?set it in the monitoring stack's .env}
+          static_configs:
+            - targets: ["host.docker.internal:8123"]
+        # Its background jobs (thumbnails, faces, search). :8081 is its API's, which has nothing with "job" alone.
+        - job_name: immich
+          static_configs:
+            - targets: ["immich-server:8082"]
 
         # Dashbot (its repo: docs/plans/requests/plan.md). Each stack on its own network, read by container name.
         # A stack that isn't deployed with docker-compose.monitoring.yml yet shows as down (up = 0).
@@ -949,6 +971,44 @@ configs:
           annotations:
             summary: '{{ .Labels.name }}''s own health check has failed for 5 minutes.'
             fixed: '{{ .Labels.name }} is healthy again.'
+        - uid: semaphore-task-failed
+          title: 'Semaphore: a task failed'
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: sum(increase(semaphore_tasks_total{job="semaphore", status="error"}[15m])) or vector(0)
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: gt
+                  params:
+                  - 0
+          noDataState: OK
+          execErrState: KeepLast
+          for: 0s
+          annotations:
+            summary: A Semaphore task (a playbook or a deploy) failed in the last 15 minutes. Its log is in Semaphore → Task History.
+            fixed: No Semaphore task has failed in the last 15 minutes. The failed one may still need a rerun.
+          labels:
+            channel: homelab
         - uid: monitoring-down
           title: 'Monitoring: a part isn''t answering'
           condition: B
@@ -960,7 +1020,7 @@ configs:
               to: 0
             model:
               refId: A
-              expr: up{job=~"node|cadvisor|loki|alloy|blackbox|grafana"}
+              expr: up{job=~"node|cadvisor|loki|alloy|blackbox|grafana|semaphore|homeassistant|immich"}
               instant: true
               range: false
               intervalMs: 1000
@@ -983,7 +1043,7 @@ configs:
           execErrState: Error
           for: 5m
           annotations:
-            summary: Monitoring's {{ .Labels.job }} hasn't answered Prometheus for 5 minutes.
-            fixed: Monitoring's {{ .Labels.job }} answers again.
+            summary: Prometheus hasn't been able to read {{ .Labels.job }} for 5 minutes.
+            fixed: Prometheus can read {{ .Labels.job }} again.
           labels:
             channel: homelab

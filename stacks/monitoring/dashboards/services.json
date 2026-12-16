@@ -1,0 +1,948 @@
+{
+  "uid": "homelab-services",
+  "title": "Homelab: services",
+  "description": "The apps in daily use, one row each: up, healthy, loading, and what they use. From the outside only (cAdvisor, blackbox, node-exporter): nothing here reads an app's data. stacks/monitoring in the homelab repo.",
+  "tags": [
+    "homelab"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "schemaVersion": 41,
+  "version": 1,
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "At a glance",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1
+    },
+    {
+      "type": "table",
+      "title": "Apps",
+      "description": "One row per app. Healthy: all its containers pass their own health checks. Site loads: checked every minute; Home Assistant through Cloudflare, the others through nginx on the server. Semaphore has no public address, so no site check.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "running",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stack) (label_replace(count by (container_label_com_docker_compose_project) (time() - container_last_seen{job=\"cadvisor\", container_label_com_docker_compose_project=~\"immich|jellyfin|paperless|homeassistant|semaphore\"} < 60), \"stack\", \"$1\", \"container_label_com_docker_compose_project\", \"(.+)\")) or 0 * max by (stack) (label_replace(count by (container_label_com_docker_compose_project) (last_over_time(container_last_seen{job=\"cadvisor\", container_label_com_docker_compose_project=~\"immich|jellyfin|paperless|homeassistant|semaphore\"}[$__range])), \"stack\", \"$1\", \"container_label_com_docker_compose_project\", \"(.+)\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "healthy",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stack) (label_replace(min by (container_label_com_docker_compose_project) (container_health_state{job=\"cadvisor\", container_label_com_docker_compose_project=~\"immich|jellyfin|paperless|homeassistant|semaphore\"}), \"stack\", \"$1\", \"container_label_com_docker_compose_project\", \"(.+)\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "site",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stack) (probe_success{job=\"blackbox\", stack!=\"\"})",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "uptime",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stack) (avg_over_time(probe_success{job=\"blackbox\", stack!=\"\"}[$__range]))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "response",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stack) (probe_duration_seconds{job=\"blackbox\", stack!=\"\"})",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "cpu",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stack) (label_replace(sum by (container_label_com_docker_compose_project) (rate(container_cpu_usage_seconds_total{job=\"cadvisor\", container_label_com_docker_compose_project=~\"immich|jellyfin|paperless|homeassistant|semaphore\"}[5m])), \"stack\", \"$1\", \"container_label_com_docker_compose_project\", \"(.+)\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "memory",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stack) (label_replace(sum by (container_label_com_docker_compose_project) (container_memory_working_set_bytes{job=\"cadvisor\", container_label_com_docker_compose_project=~\"immich|jellyfin|paperless|homeassistant|semaphore\"}), \"stack\", \"$1\", \"container_label_com_docker_compose_project\", \"(.+)\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        },
+        {
+          "refId": "restarts",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stack) (label_replace(sum by (container_label_com_docker_compose_project) (changes(container_start_time_seconds{job=\"cadvisor\", container_label_com_docker_compose_project=~\"immich|jellyfin|paperless|homeassistant|semaphore\"}[$__range])), \"stack\", \"$1\", \"container_label_com_docker_compose_project\", \"(.+)\"))",
+          "legendFormat": "__auto",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "stack": 0,
+              "Value #running": 1,
+              "Value #healthy": 2,
+              "Value #site": 3,
+              "Value #uptime": 4,
+              "Value #response": 5,
+              "Value #cpu": 6,
+              "Value #memory": 7,
+              "Value #restarts": 8
+            },
+            "renameByName": {
+              "stack": "App",
+              "Value #running": "Containers up",
+              "Value #healthy": "Healthy",
+              "Value #site": "Site loads",
+              "Value #uptime": "Uptime in the range",
+              "Value #response": "Response time",
+              "Value #cpu": "CPU (cores)",
+              "Value #memory": "Memory",
+              "Value #restarts": "Restarts in the range"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "–",
+          "custom": {
+            "align": "left"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "App"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "immich": {
+                        "text": "Immich",
+                        "index": 0
+                      },
+                      "jellyfin": {
+                        "text": "Jellyfin",
+                        "index": 1
+                      },
+                      "paperless": {
+                        "text": "Paperless",
+                        "index": 2
+                      },
+                      "homeassistant": {
+                        "text": "Home Assistant",
+                        "index": 3
+                      },
+                      "semaphore": {
+                        "text": "Semaphore",
+                        "index": 4
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Containers up"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "red",
+                      "value": null
+                    },
+                    {
+                      "color": "green",
+                      "value": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Healthy"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "Yes",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "0": {
+                        "text": "No",
+                        "color": "red",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Site loads"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "1": {
+                        "text": "Yes",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "0": {
+                        "text": "No",
+                        "color": "red",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Uptime in the range"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 0
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.99
+                    },
+                    {
+                      "color": "green",
+                      "value": 0.999
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Response time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CPU (cores)"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Memory"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Restarts in the range"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1
+                    },
+                    {
+                      "color": "red",
+                      "value": 5
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "App",
+            "desc": false
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 1
+      },
+      "id": 2
+    },
+    {
+      "type": "row",
+      "title": "Sites",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "id": 3
+    },
+    {
+      "type": "state-timeline",
+      "title": "Site loads",
+      "description": "Whether each app's address loaded, checked every minute.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "probe_success{job=\"blackbox\", stack!=\"\"}",
+          "legendFormat": "{{site}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "Yes",
+                  "color": "green",
+                  "index": 0
+                },
+                "0": {
+                  "text": "No",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "custom": {
+            "fillOpacity": 70,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "rowHeight": 0.8,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 10
+      },
+      "id": 4
+    },
+    {
+      "type": "timeseries",
+      "title": "Response time",
+      "description": "How long each app's address took to load, redirects included.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "probe_duration_seconds{job=\"blackbox\", stack!=\"\"}",
+          "legendFormat": "{{site}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 10
+      },
+      "id": 5
+    },
+    {
+      "type": "row",
+      "title": "CPU and memory",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 19
+      },
+      "id": 6
+    },
+    {
+      "type": "timeseries",
+      "title": "CPU (cores used)",
+      "description": "All of an app's containers together. 1 = one core fully used. Jellyfin rises while it converts video, Immich while it works through new photos.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stack) (label_replace(sum by (container_label_com_docker_compose_project) (rate(container_cpu_usage_seconds_total{job=\"cadvisor\", container_label_com_docker_compose_project=~\"immich|jellyfin|paperless|homeassistant|semaphore\"}[$__rate_interval])), \"stack\", \"$1\", \"container_label_com_docker_compose_project\", \"(.+)\"))",
+          "legendFormat": "{{stack}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "immich"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Immich"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "jellyfin"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Jellyfin"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "paperless"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Paperless"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "homeassistant"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Home Assistant"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "semaphore"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Semaphore"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 20
+      },
+      "id": 7
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory",
+      "description": "All of an app's containers together (the working set).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (stack) (label_replace(sum by (container_label_com_docker_compose_project) (container_memory_working_set_bytes{job=\"cadvisor\", container_label_com_docker_compose_project=~\"immich|jellyfin|paperless|homeassistant|semaphore\"}), \"stack\", \"$1\", \"container_label_com_docker_compose_project\", \"(.+)\"))",
+          "legendFormat": "{{stack}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "immich"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Immich"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "jellyfin"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Jellyfin"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "paperless"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Paperless"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "homeassistant"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Home Assistant"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "semaphore"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Semaphore"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 20
+      },
+      "id": 8
+    },
+    {
+      "type": "row",
+      "title": "Media disks",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 29
+      },
+      "id": 9
+    },
+    {
+      "type": "state-timeline",
+      "title": "Disk mounted",
+      "description": "The disks Immich and Jellyfin keep their files on. No: not mounted, read-only or failing to answer. The \"Disk missing\" alert watches the same thing.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "1 - max by (mountpoint) (absent(node_filesystem_readonly{job=\"node\", mountpoint=\"/media/ToshibaOneTera\"}) or absent(node_filesystem_readonly{job=\"node\", mountpoint=\"/media/Toshiba-HDD-2TB\"}) or {__name__=~\"node_filesystem_(readonly|device_error)\", job=\"node\", mountpoint=~\"/media/ToshibaOneTera|/media/Toshiba-HDD-2TB\"}) and on() (up{job=\"node\"} == 1)",
+          "legendFormat": "{{mountpoint}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "1": {
+                  "text": "Yes",
+                  "color": "green",
+                  "index": 0
+                },
+                "0": {
+                  "text": "No",
+                  "color": "red",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "custom": {
+            "fillOpacity": 70,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "rowHeight": 0.8,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 30
+      },
+      "id": 10
+    },
+    {
+      "type": "timeseries",
+      "title": "Disk space used",
+      "description": "How full each media disk is. The \"Disk nearly full\" alert fires at 90%.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (mountpoint) (1 - node_filesystem_avail_bytes{job=\"node\", mountpoint=~\"/media/ToshibaOneTera|/media/Toshiba-HDD-2TB\"} / node_filesystem_size_bytes{job=\"node\", mountpoint=~\"/media/ToshibaOneTera|/media/Toshiba-HDD-2TB\"})",
+          "legendFormat": "{{mountpoint}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 30
+      },
+      "id": 11
+    }
+  ]
+}

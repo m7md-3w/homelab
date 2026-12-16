@@ -31,7 +31,7 @@ x-logging: &logging
 services:
   prometheus:
     labels:
-      config.version: "1"  # raise it with every change to its config's text
+      config.version: "2"  # raise it with every change to its config's text
     image: prom/prometheus:v3.16.0
     restart: unless-stopped
     command:
@@ -61,7 +61,7 @@ services:
 
   grafana:
     labels:
-      config.version: "2"  # raise it with every change to its config's text
+      config.version: "3"  # raise it with every change to its config's text
     image: grafana/grafana:13.3.2
     restart: unless-stopped
     depends_on:
@@ -155,6 +155,12 @@ services:
     image: prom/blackbox-exporter:v0.30.0
     restart: unless-stopped
     command: ["--config.file=/etc/blackbox/config.yml"]
+    # These are served straight over IPv6, which containers here don't have. So they're checked through nginx on this
+    # machine: that covers nginx, the app and the certificate, but not DNS or the internet connection.
+    extra_hosts:
+      - "jf.3node.net:host-gateway"
+      - "img.3node.net:host-gateway"
+      - "pl-ngx.3node.net:host-gateway"
     configs:
       - source: blackbox_config
         target: /etc/blackbox/config.yml
@@ -269,6 +275,16 @@ configs:
               labels: { site: Dashbot, channel: dashbot }
             - targets: ["https://cv.3node.net"]
               labels: { site: CV site, channel: homelab }
+            # "stack" is the app's compose project: it joins the site to its containers ("Homelab: services").
+            - targets: ["https://ha.3node.net"]
+              labels: { site: Home Assistant, channel: homelab, stack: homeassistant }
+            # Through nginx on this machine, not from the internet (the blackbox service's extra_hosts says why).
+            - targets: ["https://jf.3node.net"]
+              labels: { site: Jellyfin, channel: homelab, stack: jellyfin }
+            - targets: ["https://img.3node.net"]
+              labels: { site: Immich, channel: homelab, stack: immich }
+            - targets: ["https://pl-ngx.3node.net"]
+              labels: { site: Paperless, channel: homelab, stack: paperless }
           relabel_configs:
             - source_labels: [__address__]
               target_label: __param_target
@@ -739,7 +755,7 @@ configs:
           execErrState: KeepLast
           for: 3m
           annotations:
-            summary: '{{ .Labels.site }} hasn''t loaded from the internet for 3 minutes (checked through Cloudflare, every minute).'
+            summary: '{{ .Labels.site }} hasn''t loaded for 3 minutes (checked every minute, at its public address).'
             fixed: '{{ .Labels.site }} loads again.'
         - uid: site-certificate
           title: Certificate expiring
@@ -782,6 +798,47 @@ configs:
         folder: Alerts
         interval: 1m
         rules:
+        # 1 when a media disk isn't mounted, is read-only or can't be read, else 0. disk-full can't see this: a missing
+        # disk has no numbers (the 2 TB one was gone for days unnoticed, docs/keypoints/11-dec-2026). Not judged while
+        # node-exporter is down (monitoring-down says so). A new disk: add its mount point to all three parts.
+        - uid: disk-missing
+          title: Disk missing
+          condition: B
+          data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              expr: max by (mountpoint) (absent(node_filesystem_readonly{job="node", mountpoint="/media/ToshibaOneTera"}) or absent(node_filesystem_readonly{job="node", mountpoint="/media/Toshiba-HDD-2TB"}) or {__name__=~"node_filesystem_(readonly|device_error)", job="node", mountpoint=~"/media/ToshibaOneTera|/media/Toshiba-HDD-2TB"}) and on() (up{job="node"} == 1)
+              instant: true
+              range: false
+              intervalMs: 1000
+              maxDataPoints: 43200
+          - refId: B
+            datasourceUid: __expr__
+            relativeTimeRange:
+              from: 0
+              to: 0
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+              - evaluator:
+                  type: gt
+                  params:
+                  - 0
+          noDataState: OK
+          execErrState: KeepLast
+          for: 5m
+          annotations:
+            summary: The disk at {{ .Labels.mountpoint }} isn't mounted, or can't be written to. The apps that use it see empty folders or fail.
+            fixed: The disk at {{ .Labels.mountpoint }} is back.
+          labels:
+            channel: homelab
         - uid: disk-full
           title: Disk nearly full
           condition: B

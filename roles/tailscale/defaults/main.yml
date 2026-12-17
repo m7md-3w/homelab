@@ -1,4 +1,4 @@
-# Set tailscale_authkey in inventory/group_vars/vault.yml (encrypted). See README → Tailscale.
+# Set tailscale_authkey in inventory/group_vars/tailnet.yml (encrypted). See docs/setup.md, Tailscale.
 # tailscale_authkey: tskey-auth-...
 tailscale_hostname: "{{ inventory_hostname }}"
 tailscale_extra_args: ""

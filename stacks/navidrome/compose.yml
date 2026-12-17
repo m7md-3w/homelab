@@ -1,3 +1,4 @@
+# Not in use since 17/12/2026 (docs/stacks.md, "Not in use").
 # Navidrome: music streaming (Subsonic-compatible).
 # Deploy in Portainer → Stacks → Add stack → Repository, name "navidrome", path stacks/navidrome/compose.yml.
 # No secrets needed. Its database and cache stay in /home/m7md/docker_apps/navidrome/data.

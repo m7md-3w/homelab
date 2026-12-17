@@ -1,6 +1,10 @@
 # docs
 
-The record of how the homelab changed and why, kept for showing the work later. Written in the same change as the
+Guides: [setup](setup.md), [operations](operations.md), [stacks](stacks.md).
+
+## The record
+
+How the homelab changed and why, kept for showing the work later. Written in the same change as the
 work, so the record keeps up with it. Earlier work (before 07/12/2026) is in the Git history only.
 
 | Folder | Holds | One file per |

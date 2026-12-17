@@ -15,5 +15,5 @@ admin_ssh_pubkey: "{{ lookup('file', '~/.ssh/homelab_ansible.pub') }}"
 # base_timezone: Etc/UTC
 
 # SSH hardening (no passwords, no root login). Keep false until you've confirmed
-# `ssh ansible@server` works with your key. See README → Step 4.
+# `ssh ansible@server` works with your key. See docs/setup.md, First run.
 base_ssh_harden: true

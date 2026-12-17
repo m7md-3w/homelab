@@ -57,17 +57,12 @@ firewall_rules:
   # IPv4: Docker skips ufw; the Docker guard below enforces LAN-only instead.
   # IPv6: daemon.json has ip6tables=false, so IPv6 hits docker-proxy and ufw DOES apply.
   #       These rules are IPv4-only (from: lan), so IPv6 to containers is denied.
-  - { port: 53,   from: lan,                       comment: "Docker: Pi-hole DNS" }
-  - { port: 8080, from: lan,                       comment: "Docker: Pi-hole web" }
-  - { port: 8443, from: lan,                       comment: "Docker: Pi-hole web (TLS)" }
   - { port: 8010, from: lan,                       comment: "Docker: Paperless" }
   - { port: 8096, from: lan,                       comment: "Docker: Jellyfin HTTP" }
   - { port: 8920, from: lan,                       comment: "Docker: Jellyfin HTTPS" }
   - { port: 7359, proto: udp, from: lan,           comment: "Docker: Jellyfin discovery" }
   - { port: 9443, from: lan,                       comment: "Docker: Portainer" }
-  - { port: 4533, proto: tcp, from: lan,           comment: "Docker: Navidrome" }
   - { port: 2283, proto: tcp, from: lan,           comment: "Docker: Immich" }
-  - { port: 580,  proto: tcp, from: lan,           comment: "Docker: Seafile" }
   - { port: 3030, proto: tcp, from: lan,           comment: "Docker: Grafana" }
 
   # --- Homelab tooling (stacks/ in this repo) ---
@@ -118,6 +113,13 @@ firewall_rules_removed:
 
   # Coroot, replaced by stacks/monitoring (Dashbot's Requests plan, Phase 9, 08/12/2026).
   - { port: 8081, proto: tcp, from: lan }
+
+  # Pi-hole, Navidrome and Seafile: no longer used (17/12/2026). To run one again, move its lines back up, with a comment field.
+  - { port: 53,   from: lan }               # Pi-hole DNS
+  - { port: 8080, from: lan }               # Pi-hole web
+  - { port: 8443, from: lan }               # Pi-hole web (TLS)
+  - { port: 4533, proto: tcp, from: lan }   # Navidrome
+  - { port: 580,  proto: tcp, from: lan }   # Seafile
 
 # --- Deploy users (roles/deploy_user) ---
 # dashbot (its own repo, deploy/README.md) is deployed by Semaphore as `deploy`, into /srv/dashbot.
@@ -214,15 +216,7 @@ snapshot_catalog:
       description: "Routes each domain to its app over direct IPv6 (when the ISP allows it), and relays game streaming."
       check: { unit: nginx.service }
       # Portainer is proxied too, but left off the public map on purpose.
-      links: [jellyfin, navidrome, immich, paperless, seafile, homeassistant, workstation]
-    - id: pihole
-      kind: service
-      host: optiplex
-      category: "Edge & networking"
-      label: "Network-wide DNS & ad blocking"
-      tech: "Pi-hole"
-      description: "Filters ads and trackers for every device on the network."
-      check: { project: pi-hole }
+      links: [jellyfin, immich, paperless, homeassistant, workstation]
     - id: ddclient
       kind: service
       host: optiplex
@@ -241,14 +235,6 @@ snapshot_catalog:
       tech: "Jellyfin"
       description: "Self-hosted movies and TV, streamed to any device."
       check: { project: jellyfin }
-    - id: navidrome
-      kind: service
-      host: optiplex
-      category: "Media"
-      label: "Music streaming"
-      tech: "Navidrome"
-      description: "Personal music library, Subsonic-compatible."
-      check: { project: navidrome }
     - id: immich
       kind: service
       host: optiplex
@@ -267,14 +253,6 @@ snapshot_catalog:
       tech: "Paperless-ngx (Postgres, Tika, Gotenberg)"
       description: "Scans become searchable, tagged PDFs via OCR."
       check: { project: paperless }
-    - id: seafile
-      kind: service
-      host: optiplex
-      category: "Files & documents"
-      label: "File sync & sharing"
-      tech: "Seafile (MariaDB, Redis)"
-      description: "Dropbox-style sync across devices."
-      check: { project: seafile }
     - id: samba
       kind: service
       host: optiplex

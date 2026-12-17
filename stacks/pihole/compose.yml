@@ -1,3 +1,4 @@
+# Not in use since 17/12/2026 (docs/stacks.md, "Not in use").
 # Pi-hole: network-wide DNS and ad blocking.
 # Deploy in Portainer → Stacks → Add stack → Repository, name "pi-hole", path stacks/pihole/compose.yml.
 # Env vars: load stacks/pihole/.env (see .env.example) with "Load variables from .env file".

@@ -1,3 +1,4 @@
+# Not in use since 17/12/2026 (docs/stacks.md, "Not in use").
 # Seafile 13: file sync and sharing (MariaDB, Redis, SeaDoc editor).
 # Deploy in Portainer → Stacks → Add stack → Repository, name "seafile", path stacks/seafile/compose.yml.
 # Env vars: load stacks/seafile/.env (see .env.example) with "Load variables from .env file".
